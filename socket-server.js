@@ -11,6 +11,7 @@ const { createAdapter } = require("@socket.io/redis-adapter");
 const { PrismaClient } = require("@prisma/client");
 const Redis = require("ioredis");
 const { registerPlayground } = require("./socket-playground");
+const { registerBoards } = require("./board-sync");
 
 const port = parseInt(process.env.PORT || "4000", 10);
 
@@ -378,7 +379,7 @@ const io = new Server(server, {
   transports: ["websocket", "polling"],
   pingTimeout: 60000,
   pingInterval: 25000,
-  maxHttpBufferSize: 1e6,
+  maxHttpBufferSize: 4e6, // room for a board's offline edits on reconnect
   connectTimeout: 30000,
 });
 
@@ -827,6 +828,9 @@ registerPlayground(io, {
   prisma,
 });
 
+// Mirro whiteboards: realtime CRDT sync + async AI worker (board-sync/)
+const boards = registerBoards(io, { prisma, app: expressApp });
+
 // ── Health check ─────────────────────────────────────────────────────────────────
 expressApp.get("/health", (req, res) => {
   res.json({
@@ -892,6 +896,7 @@ server.listen(port, "0.0.0.0", () => {
 // ── Graceful shutdown ────────────────────────────────────────────────────────────
 process.on("SIGTERM", async () => {
   console.log("[socket-server] SIGTERM received, shutting down...");
+  await boards?.shutdown().catch(() => {});
   await prisma.$disconnect();
   server.close(() => process.exit(0));
 });

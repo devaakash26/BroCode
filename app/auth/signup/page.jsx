@@ -1,10 +1,8 @@
 import SignUpForm from '@/app/components/auth/signup-form';
 import InteractiveBackground from '@/app/components/auth/interactive-background';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Sign Up - BroCode',
-  description: 'Create your BroCode account',
-};
+export const metadata = pageMetadata({ title: 'Create a Free Account', description: 'Join BroCode for free: practice 500+ DSA problems, code live with friends, compete in group challenges and climb the leaderboard.', path: '/auth/signup' });
 
 export default function SignUpPage() {
   return (

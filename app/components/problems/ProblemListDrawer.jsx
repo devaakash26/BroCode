@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useProblemDrawer } from '@/app/context/ProblemDrawerContext';
 import { X, Search } from 'lucide-react';
+import { problemPath } from '@/lib/seo';
 
 export default function ProblemListDrawer() {
     const { isDrawerOpen, closeDrawer } = useProblemDrawer();
@@ -98,7 +99,7 @@ export default function ProblemListDrawer() {
                     {filteredProblems.length > 0 ? (
                         filteredProblems.map((problem) => (
                             <li key={problem.id} className="border-b border-gray-200 dark:border-gray-700 last:border-b-0">
-                                <Link href={`/problems/${problem.id}`} onClick={closeDrawer} className="block p-3 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-md transition-colors duration-150">
+                                <Link href={problemPath(problem)} onClick={closeDrawer} className="block p-3 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-md transition-colors duration-150">
                                     <div className="flex items-center justify-between">
                                         <span className="text-sm font-medium text-gray-800 dark:text-gray-200">{problem.title}</span>
                                         <span className={`text-xs font-semibold px-2 py-1 rounded-full ${

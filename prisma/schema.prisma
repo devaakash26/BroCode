@@ -37,21 +37,24 @@ model User {
   sessions             Session[]
   userGroups           UserGroup[]
   submissions          Submission[]
-  problemsCreated      Problem[]              @relation("ProblemCreator")
-  groupsCreated        Group[]                @relation("GroupCreator")
-  challengesCreated    Challenge[]            @relation("ChallengeCreator")
-  messages             ChatMessage[]          @relation("MessageSender")
-  invitationsSent      UserInvitation[]       @relation("InvitationSender")
+  problemsCreated      Problem[]               @relation("ProblemCreator")
+  groupsCreated        Group[]                 @relation("GroupCreator")
+  challengesCreated    Challenge[]             @relation("ChallengeCreator")
+  messages             ChatMessage[]           @relation("MessageSender")
+  invitationsSent      UserInvitation[]        @relation("InvitationSender")
   bookmarks            Bookmark[]
   ChallengeParticipant ChallengeParticipant[]
   helpQueries          HelpQuery[]
   queryReplies         QueryReply[]
-  notifications        Notification[]         @relation("NotificationReceiver")
-  notificationsSent    Notification[]         @relation("NotificationSender")
+  notifications        Notification[]          @relation("NotificationReceiver")
+  notificationsSent    Notification[]          @relation("NotificationSender")
   playgroundsHosted    PlaygroundSession[]     @relation("PlaygroundHost")
   playgroundSessions   PlaygroundParticipant[]
   playgroundMessages   PlaygroundMessage[]
   playgroundRuns       PlaygroundRun[]
+  boardMemberships     BoardMember[]
+  workspaceMemberships WorkspaceMember[]
+  boardComments        BoardComment[]
 
   @@index([lastSeen]) // online users query
 }
@@ -123,7 +126,7 @@ model Group {
   messages   ChatMessage[]
 
   @@index([isActive, visibility]) // filtered groups listing
-  @@index([createdAt])            // newest groups first
+  @@index([createdAt]) // newest groups first
 }
 
 enum GroupVisibility {
@@ -148,10 +151,10 @@ model UserGroup {
   group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
   @@unique([userId, groupId])
-  @@index([userId])               // user's groups lookup
-  @@index([groupId])              // group member listing
-  @@index([groupId, score])       // leaderboard by score
-  @@index([groupId, lastActive])  // recently active members
+  @@index([userId]) // user's groups lookup
+  @@index([groupId]) // group member listing
+  @@index([groupId, score]) // leaderboard by score
+  @@index([groupId, lastActive]) // recently active members
 }
 
 enum GroupRole {
@@ -207,7 +210,7 @@ model Problem {
 
   @@index([difficulty, isPublic]) // filtered problem queries
   @@index([isPublic, isFeatured]) // featured problems listing
-  @@index([groupId])              // group custom problems
+  @@index([groupId]) // group custom problems
   @@index([source])
 }
 
@@ -273,10 +276,10 @@ model Challenge {
   messages             ChatMessage[]
   ChallengeParticipant ChallengeParticipant[]
 
-  @@index([groupId, endTime])  // active challenges query
-  @@index([startTime])         // upcoming challenges
-  @@index([endTime])           // completed challenges
-  @@index([isActive])          // live challenges
+  @@index([groupId, endTime]) // active challenges query
+  @@index([startTime]) // upcoming challenges
+  @@index([endTime]) // completed challenges
+  @@index([isActive]) // live challenges
 }
 
 // ChallengeProblems model (many-to-many relationship)
@@ -318,11 +321,11 @@ model Submission {
   challenge Challenge? @relation(fields: [challengeId], references: [id], onDelete: SetNull)
 
   // Performance indexes
-  @@index([userId, status])           // dashboard stats, profile queries
-  @@index([userId, submittedAt])       // recent submissions, streak calc
+  @@index([userId, status]) // dashboard stats, profile queries
+  @@index([userId, submittedAt]) // recent submissions, streak calc
   @@index([userId, problemId, status]) // unique solved problems
-  @@index([problemId])                 // problem submission counts
-  @@index([challengeId])               // challenge leaderboards
+  @@index([problemId]) // problem submission counts
+  @@index([challengeId]) // challenge leaderboards
 }
 
 enum SubmissionStatus {
@@ -353,7 +356,7 @@ model ChatMessage {
   challenge Challenge? @relation(fields: [challengeId], references: [id], onDelete: SetNull)
 
   @@index([groupId, challengeId, sentAt]) // group chat pagination (covers challengeId: null filter)
-  @@index([challengeId, sentAt])          // challenge chat pagination
+  @@index([challengeId, sentAt]) // challenge chat pagination
 }
 
 // Setting model for storing application settings
@@ -401,9 +404,9 @@ enum ParticipantStatus {
 }
 
 model ChallengeParticipant {
-  id             String            @id @default(cuid())
-  userId         String
-  challengeId    String
+  id               String            @id @default(cuid())
+  userId           String
+  challengeId      String
   status           ParticipantStatus @default(REGISTERED)
   score            Int               @default(0)
   problemsSolved   Int               @default(0)
@@ -420,20 +423,20 @@ model ChallengeParticipant {
   challenge Challenge @relation(fields: [challengeId], references: [id])
 
   @@unique([userId, challengeId])
-  @@index([challengeId])             // challenge participant listing
-  @@index([challengeId, status])     // filter participants by status
-  @@index([challengeId, score])      // challenge leaderboard sorting
+  @@index([challengeId]) // challenge participant listing
+  @@index([challengeId, status]) // filter participants by status
+  @@index([challengeId, score]) // challenge leaderboard sorting
 }
 
 // Help Query model
 model HelpQuery {
-  id        String       @id @default(cuid())
+  id        String      @id @default(cuid())
   subject   String
-  message   String       @db.Text
-  status    QueryStatus  @default(OPEN)
+  message   String      @db.Text
+  status    QueryStatus @default(OPEN)
   userId    String
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 
   user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   replies QueryReply[]
@@ -565,4 +568,169 @@ model PlaygroundRun {
   user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
+}
+
+// ── Mirro: collaborative whiteboards ──────────────────────────────────────────
+// The live board is a Yjs document held by the sync server (board-sync/).
+// Durable copy: Board.snapshot (compacted state) + BoardUpdate (incremental
+// updates written since that snapshot). Compaction folds the log into the
+// snapshot; BoardVersion keeps restorable points in time.
+
+enum BoardRole {
+  OWNER
+  EDITOR
+  COMMENTER
+  VIEWER
+}
+
+enum BoardAiJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members WorkspaceMember[]
+  boards  Board[]
+
+  @@index([ownerId])
+}
+
+model WorkspaceMember {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        BoardRole @default(EDITOR)
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model Board {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  title        String
+  createdById  String
+  snapshot     Bytes? // compacted Yjs state
+  objectCount  Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastActiveAt DateTime  @default(now())
+  deletedAt    DateTime?
+
+  workspace  Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members    BoardMember[]
+  shareLinks BoardShareLink[]
+  updates    BoardUpdate[]
+  versions   BoardVersion[]
+  comments   BoardComment[]
+  aiJobs     BoardAiJob[]
+
+  @@index([workspaceId, lastActiveAt])
+}
+
+model BoardMember {
+  id        String    @id @default(cuid())
+  boardId   String
+  userId    String
+  role      BoardRole
+  createdAt DateTime  @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, userId])
+  @@index([userId])
+}
+
+model BoardShareLink {
+  id          String    @id @default(cuid())
+  boardId     String
+  token       String    @unique
+  role        BoardRole
+  createdById String
+  uses        Int       @default(0)
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
+}
+
+model BoardUpdate {
+  id        BigInt   @id @default(autoincrement())
+  boardId   String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId, id])
+}
+
+model BoardVersion {
+  id          String   @id @default(cuid())
+  boardId     String
+  label       String?
+  auto        Boolean  @default(false)
+  state       Bytes
+  objectCount Int      @default(0)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId, createdAt])
+}
+
+model BoardComment {
+  id        String   @id @default(cuid())
+  boardId   String
+  objectId  String? // canvas object the thread is pinned to
+  parentId  String? // null = thread root
+  authorId  String
+  body      String   @db.Text
+  mentions  String[] @default([])
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  board  Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([boardId, createdAt])
+  @@index([boardId, objectId])
+}
+
+model BoardAiJob {
+  id         String           @id @default(cuid())
+  boardId    String
+  userId     String
+  kind       String // cluster | diagram | summary | critique
+  status     BoardAiJobStatus @default(QUEUED)
+  progress   Int              @default(0)
+  message    String?
+  input      Json
+  result     Json?
+  error      String?
+  createdAt  DateTime         @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([boardId, createdAt])
 }

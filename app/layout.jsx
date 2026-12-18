@@ -9,15 +9,63 @@ import { authOptions } from '@/lib/auth';
 import { getMaintenanceConfig, getActiveMaintenance, isMaintenanceActive } from '@/app/lib/maintenance';
 import MaintenancePage from '@/app/maintenance/page';
 
-const inter = Inter({ subsets: ['latin'] });
+import { DEFAULT_DESCRIPTION, DEFAULT_KEYWORDS, DEFAULT_TITLE, SITE_NAME, SITE_URL } from '@/lib/seo';
+
+const inter = Inter({ subsets: ['latin'], display: 'swap' });
 
 export const metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: 'BroCode',
-    template: '%s | BroCode'
+    default: DEFAULT_TITLE,
+    template: `%s | ${SITE_NAME}`,
   },
-  description: 'A platform for mastering data structures and algorithms through collaborative challenges',
-  keywords: ['coding', 'interviews', 'dsa', 'algorithms', 'data structures', 'programming', 'tech'],
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: DEFAULT_KEYWORDS,
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  category: 'education',
+  referrer: 'origin-when-cross-origin',
+  formatDetection: { telephone: false, email: false, address: false },
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    locale: 'en_US',
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    ...(process.env.NEXT_PUBLIC_TWITTER_HANDLE ? { site: process.env.NEXT_PUBLIC_TWITTER_HANDLE } : {}),
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
+  verification: {
+    ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION ? { other: { 'msvalidate.01': process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION } } : {}),
+  },
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'black-translucent' },
+};
+
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b0f17' },
+  ],
 };
 
 export default async function RootLayout({ children }) {

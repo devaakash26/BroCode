@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/app/lib/db";
-import axios from "axios";
-import { JUDGE0_URL, getJudge0Headers, isJudge0Configured } from "@/lib/judge0";
+import { isExecutorConfigured, isSupportedLanguage, normalizeOutput as norm, runBatch } from "@/lib/code-runner";
 import { redisHelpers } from "@/lib/redis";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +15,7 @@ export const dynamic = "force-dynamic";
  * which cases passed and why the others didn't.
  */
 
-const LANGUAGE_IDS = { c: 50, cpp: 54, java: 62, javascript: 63, python: 71 };
 const MAX_CODE = 64 * 1024;
-const POLL_INTERVAL_MS = 700;
 const POLL_TIMEOUT_MS = 30_000;
 const PER_MINUTE = 8;
 const recent = new Map(); // userId → timestamps
@@ -34,10 +31,6 @@ function overallStatus(subs, results) {
   return "WRONG_ANSWER";
 }
 
-const b64 = (s) => Buffer.from(s ?? "", "utf8").toString("base64");
-const unb64 = (s) => (s ? Buffer.from(s, "base64").toString("utf8") : "");
-// Compare like a judge: ignore trailing spaces on lines and trailing blank lines.
-const norm = (s) => String(s ?? "").replace(/\r/g, "").split("\n").map((l) => l.trimEnd()).join("\n").trim();
 
 function allowed(userId) {
   const now = Date.now();
@@ -51,7 +44,7 @@ function allowed(userId) {
 export async function POST(request) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  if (!isJudge0Configured()) return NextResponse.json({ message: "Code execution service is not configured." }, { status: 500 });
+  if (!isExecutorConfigured()) return NextResponse.json({ message: "Code execution service is not configured." }, { status: 500 });
 
   let body;
   try {
@@ -61,8 +54,7 @@ export async function POST(request) {
   }
   const { problemId, code, language } = body || {};
   const onlyHidden = body?.scope === "hidden";
-  const languageId = LANGUAGE_IDS[language];
-  if (!languageId) return NextResponse.json({ message: "Unsupported language" }, { status: 400 });
+  if (!isSupportedLanguage(language)) return NextResponse.json({ message: "Unsupported language" }, { status: 400 });
   if (typeof code !== "string" || !code.trim() || code.length > MAX_CODE) {
     return NextResponse.json({ message: "Code is empty or too large" }, { status: 400 });
   }
@@ -88,25 +80,7 @@ export async function POST(request) {
   if (!tests.length) return NextResponse.json({ total: 0, passed: 0, results: [] });
 
   try {
-    const { data: created } = await axios.post(
-      `${JUDGE0_URL}/submissions/batch?base64_encoded=true`,
-      { submissions: tests.map((t) => ({ language_id: languageId, source_code: b64(code), stdin: b64(t.input) })) },
-      { headers: getJudge0Headers() },
-    );
-    const tokens = created.map((s) => s.token).filter(Boolean);
-    if (tokens.length !== tests.length) return NextResponse.json({ message: "Failed to queue the tests" }, { status: 502 });
-
-    const deadline = Date.now() + POLL_TIMEOUT_MS;
-    let subs = [];
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
-      const { data } = await axios.get(
-        `${JUDGE0_URL}/submissions/batch?tokens=${tokens.join(",")}&base64_encoded=true&fields=status,stdout,time,memory`,
-        { headers: getJudge0Headers() },
-      );
-      subs = data.submissions || [];
-      if (!subs.some((s) => !s || s.status?.id <= 2)) break;
-    }
+    const subs = await runBatch({ language, code, stdins: tests.map((t) => t.input), timeoutMs: POLL_TIMEOUT_MS });
 
     const results = tests.map((t, i) => {
       const s = subs[i];
@@ -114,7 +88,7 @@ export async function POST(request) {
       if (!s || s.status?.id <= 2) return { hidden, passed: false, verdict: "Timed out" };
       // 3 = ran cleanly; anything else is a compile/runtime/time-limit problem.
       if (s.status.id !== 3) return { hidden, passed: false, verdict: s.status.description || "Error" };
-      const passed = norm(unb64(s.stdout)) === norm(t.expectedOutput);
+      const passed = norm(s.stdout) === norm(t.expectedOutput);
       return { hidden, passed, verdict: passed ? "Passed" : "Wrong answer", time: s.time };
     });
 

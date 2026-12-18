@@ -11,11 +11,17 @@ import LeaderboardRow, {
 } from "@/app/components/LeaderboardRow";
 import { Trophy } from "lucide-react";
 import { redisHelpers } from "@/lib/redis";
+import JsonLd from '@/app/components/seo/JsonLd';
+import { pageMetadata, webPageJsonLd } from '@/lib/seo';
 
-export const metadata = {
-  title: "Leaderboard - BroCode",
-  description: "Global rankings of BroCode users",
-};
+const LEADERBOARD_DESCRIPTION =
+  'See the top BroCode coders ranked by problems solved and points earned. Solve DSA problems, win group challenges and climb the global leaderboard.';
+
+export const metadata = pageMetadata({
+  title: 'Global Coding Leaderboard',
+  description: LEADERBOARD_DESCRIPTION,
+  path: '/leaderboard',
+});
 
 export const revalidate = 120; // ISR: revalidate every 2 minutes
 
@@ -183,6 +189,7 @@ async function LeaderboardContent({ searchParams }) {
 export default async function LeaderboardPage({ searchParams }) {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      <JsonLd data={webPageJsonLd({ name: 'Global Leaderboard', path: '/leaderboard', description: LEADERBOARD_DESCRIPTION })} />
       <div className="max-w-7xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-8">

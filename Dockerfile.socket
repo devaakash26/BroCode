@@ -20,6 +20,9 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/prisma ./prisma
 COPY socket-server.js socket-playground.js socket-playground-db.js ./
+# Mirro whiteboards: realtime CRDT sync + AI worker, and the board helpers it shares with the Next.js API
+COPY board-sync ./board-sync
+COPY lib/boards/model.js lib/boards/doc.js lib/boards/token.js lib/boards/access.js ./lib/boards/
 
 USER appuser
 

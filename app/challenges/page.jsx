@@ -6,11 +6,9 @@ import { Clock, Calendar, Users, ArrowRight, Filter } from 'lucide-react';
 import { prisma } from '@/app/lib/db';
 import { formatDistanceToNow } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { privatePage } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Challenges - BroCode',
-  description: 'View and participate in group coding challenges.',
-};
+export const metadata = privatePage('Challenges', 'View and participate in group coding challenges.');
 
 async function getChallenges(userId) {
   // Get challenges for groups the user is a member of

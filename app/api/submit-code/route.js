@@ -2,17 +2,8 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/app/lib/db";
-import axios from "axios";
-import { JUDGE0_URL, getJudge0Headers, isJudge0Configured } from "@/lib/judge0";
+import { isExecutorConfigured, isSupportedLanguage, runBatch } from "@/lib/code-runner";
 import { redisHelpers } from "@/lib/redis";
-
-const languageToJudge0Id = {
-  javascript: 63,
-  python: 71,
-  java: 62,
-  cpp: 54,
-  c: 50, // C (GCC 9.2.0)
-};
 
 const calculatePoints = (difficulty) => {
   switch (difficulty) {
@@ -46,7 +37,7 @@ async function getLeaderboard(challengeId) {
 
 export async function POST(request) {
   try {
-    if (!isJudge0Configured()) {
+    if (!isExecutorConfigured()) {
       return NextResponse.json(
         { message: "Code execution service is not configured." },
         { status: 500 },
@@ -72,8 +63,7 @@ export async function POST(request) {
       );
     }
 
-    const languageId = languageToJudge0Id[language];
-    if (!languageId) {
+    if (!isSupportedLanguage(language)) {
       return NextResponse.json(
         { message: `Language '${language}' is not supported.` },
         { status: 400 },
@@ -83,7 +73,10 @@ export async function POST(request) {
     // Get problem with test cases
     const problem = await prisma.problem.findUnique({
       where: { id: problemId },
-      include: { testCasesRel: true },
+      include: {
+        // Examples first, so the client's case numbering matches the problem page.
+        testCasesRel: { orderBy: [{ isHidden: "asc" }, { id: "asc" }] },
+      },
     });
 
     if (!problem) {
@@ -93,56 +86,33 @@ export async function POST(request) {
       );
     }
 
-    // Prepare submissions for each test case
-    const submissions = problem.testCasesRel.map((testCase) => ({
-      language_id: languageId,
-      source_code: code,
-      stdin: testCase.input,
-      expected_output: testCase.expectedOutput || testCase.output,
-    }));
-
-    // Submit code to Judge0
-    const createSubmissionsResponse = await axios.post(
-      `${JUDGE0_URL}/submissions/batch?base64_encoded=false`,
-      { submissions },
-      { headers: getJudge0Headers() },
-    );
-
-    const submissionTokens = createSubmissionsResponse.data.map((s) => s.token);
-
-    // Poll for results
-    let finalResults = [];
-    let processing = true;
-    while (processing) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      const getSubmissionsResponse = await axios.get(
-        `${JUDGE0_URL}/submissions/batch?tokens=${submissionTokens.join(",")}&base64_encoded=false&fields=*`,
-        { headers: getJudge0Headers() },
-      );
-
-      const results = getSubmissionsResponse.data.submissions;
-      if (!results.some((r) => r.status.id === 1 || r.status.id === 2)) {
-        processing = false;
-        finalResults = results;
-      }
-    }
+    const tests = problem.testCasesRel;
+    const results = await runBatch({
+      language,
+      code,
+      stdins: tests.map((t) => t.input),
+      expectedOutputs: tests.map((t) => t.expectedOutput || t.output),
+      timeoutMs: 60_000,
+    });
 
     // Process test results
-    const testResults = finalResults.map((result, index) => ({
-      testCaseNumber: index + 1,
-      input: problem.testCasesRel[index].input,
-      expectedOutput:
-        problem.testCasesRel[index].expectedOutput ||
-        problem.testCasesRel[index].output,
-      output: result.stdout
-        ? result.stdout.trim()
-        : (result.stderr || result.compile_output || "").trim(),
-      passed: result.status.id === 3,
-      status: result.status.description,
-      executionTime: parseFloat(result.time),
-      memoryUsed: result.memory,
-    }));
+    const testResults = results.map((result, index) => {
+      const r = result || { status: { id: 13, description: "Timed Out" }, message: "Timed out waiting for the judge" };
+      const passed = r.status.id === 3;
+      return {
+        testCaseNumber: index + 1,
+        hidden: !!tests[index].isHidden,
+        input: tests[index].input,
+        expectedOutput: tests[index].expectedOutput || tests[index].output,
+        output: (r.stdout || "").trim(),
+        stderr: r.stderr || null,
+        passed,
+        status: r.status.description,
+        error: passed ? null : r.compile_output || r.stderr || r.message || null,
+        executionTime: r.time != null ? parseFloat(r.time) : null, // seconds
+        memoryUsed: r.memory ?? null, // KB
+      };
+    });
 
     const allPassed = testResults.every((r) => r.passed);
     let status = "WRONG_ANSWER";
@@ -252,12 +222,30 @@ export async function POST(request) {
       }
     }
 
+    const compileFailure = testResults.find((r) => r.status === "Compilation Error");
+
     return NextResponse.json({
       status,
       statusMessage: allPassed
         ? "All test cases passed!"
-        : "One or more test cases failed.",
-      testResults,
+        : compileFailure
+          ? "Your code failed to compile."
+          : "One or more test cases failed.",
+      compileError: compileFailure?.error || undefined,
+      // Hidden cases stay secret: the client only learns the verdict.
+      testResults: testResults.map((r) =>
+        r.hidden
+          ? {
+              testCaseNumber: r.testCaseNumber,
+              hidden: true,
+              passed: r.passed,
+              status: r.status,
+              executionTime: r.executionTime,
+              memoryUsed: r.memoryUsed,
+              error: r.status === "Compilation Error" ? r.error : null,
+            }
+          : r,
+      ),
       pointsAwarded,
     });
   } catch (error) {

@@ -157,6 +157,8 @@ export default function ClientLayout({ children }) {
   const isProblemPage = pathname.startsWith('/problems/');
   const isAdminPage = pathname.startsWith('/admin');
   const isPlaygroundRoom = pathname.startsWith('/playground/');
+  // Mirro board rooms are a full-screen canvas with their own toolbar.
+  const isBoardRoom = /^\/boards\/(?!join\/)[^/]+/.test(pathname);
   // The full sidebar opens as a drawer from the navbar on phones, and on the
   // full-width pages (problem pages, playground rooms) that hide the rail.
   const sidebarHidden = !isAdminPage && (isMobile || isProblemPage || isPlaygroundRoom);
@@ -207,12 +209,12 @@ export default function ClientLayout({ children }) {
   return (
     <ProblemDrawerProvider>
       <div className="flex h-screen overflow-hidden">
-        {!isMobile && !isAdminPage && !isProblemPage && !isPlaygroundRoom && (
+        {!isMobile && !isAdminPage && !isProblemPage && !isPlaygroundRoom && !isBoardRoom && (
           <SidebarNavigation className="h-screen" />
         )}
         
         <div className={`flex-1 flex flex-col overflow-x-hidden ${!isAdminPage && !isProblemPage && !isPlaygroundRoom ? '' : 'w-full'}`}>
-          {!isAdminPage && (
+          {!isAdminPage && !isBoardRoom && (
             <>
               <MaintenanceBanner />
               <Navbar isMobile={isMobile} onOpenSidebar={sidebarHidden ? () => setDrawerOpen(true) : null} />
@@ -224,10 +226,10 @@ export default function ClientLayout({ children }) {
           <main className={`flex-1 p-0 ${isMobile && !isAdminPage ? 'pb-20' : ''} ${isPlaygroundRoom ? 'min-h-0 overflow-hidden' : ''}`}>
             {children}
           </main>
-          {!isMobile && !isAdminPage && !isPlaygroundRoom && <Footer />}
+          {!isMobile && !isAdminPage && !isPlaygroundRoom && !isBoardRoom && <Footer />}
         </div>
 
-        {isMobile && !isAdminPage && (
+        {isMobile && !isAdminPage && !isBoardRoom && (
           <SidebarNavigation mobile />
         )}
         {sidebarHidden && (
@@ -247,7 +249,7 @@ export default function ClientLayout({ children }) {
           </div>
         )}
         <ProblemListDrawer />
-        <PlaygroundAnnouncement disabled={!!maintenanceInfo} />
+        <PlaygroundAnnouncement disabled={!!maintenanceInfo || isBoardRoom} />
         <PlaygroundInviteListener />
         {/* Maintenance overlay — shown when emergency maintenance activates while user is browsing */}
         {maintenanceInfo && <MaintenanceOverlay info={maintenanceInfo} />}

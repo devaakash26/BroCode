@@ -4,6 +4,9 @@ import { prisma } from '@/app/lib/db';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth-options';
 import Link from 'next/link';
+import { parseProblemParam, privatePage } from '@/lib/seo';
+
+export const metadata = privatePage('Challenge Problem');
 
 // Fetch data on the server
 async function getChallengeData(challengeId, problemId, userId) {
@@ -51,7 +54,7 @@ export default async function ProblemInChallengePage({ params, searchParams }) {
     redirect(`/auth/signin?callbackUrl=/problems/${params.id}`);
   }
 
-  const { id: problemId } = params;
+  const problemId = parseProblemParam(params.id);
   const { challengeId, groupId } = searchParams;
 
   if (!challengeId || !groupId) {

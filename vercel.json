@@ -16,7 +16,11 @@
     "app/api/**/*": {
       "memory": 1024,
       "maxDuration": 10
-    }
+    },
+    "app/api/run-code/route.js": { "memory": 1024, "maxDuration": 60 },
+    "app/api/submit-code/route.js": { "memory": 1024, "maxDuration": 60 },
+    "app/api/playground/run/route.js": { "memory": 1024, "maxDuration": 60 },
+    "app/api/playground/check/route.js": { "memory": 1024, "maxDuration": 60 }
   },
   "headers": [
     {

@@ -3,11 +3,18 @@ import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import ClientProblemsPage from './client-page';
 import { redisHelpers } from '@/lib/redis';
+import JsonLd from '@/app/components/seo/JsonLd';
+import { collectionJsonLd, pageMetadata } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Problems - BroCode',
-  description: 'Browse and solve DSA problems',
-};
+const PROBLEMS_DESCRIPTION =
+  'Browse 500+ DSA problems by difficulty and topic: arrays, trees, graphs, dynamic programming and more. Solve in C++, Java, Python or JavaScript.';
+
+export const metadata = pageMetadata({
+  title: 'DSA Practice Problems – Easy, Medium & Hard',
+  description: PROBLEMS_DESCRIPTION,
+  path: '/problems',
+  keywords: ['DSA problems', 'coding practice problems', 'LeetCode style problems', 'interview coding questions', 'arrays', 'dynamic programming', 'graphs', 'trees'],
+});
 
 export const revalidate = 60; // ISR: revalidate every 60 seconds
 
@@ -127,9 +134,14 @@ export default async function ProblemsPage() {
   };
 
   return (
-    <ClientProblemsPage 
-      initialProblems={problems} 
-      stats={stats} 
-    />
+    <>
+      <JsonLd
+        data={collectionJsonLd({ name: 'DSA Practice Problems', path: '/problems', description: PROBLEMS_DESCRIPTION, items: problems })}
+      />
+      <ClientProblemsPage 
+        initialProblems={problems} 
+        stats={stats} 
+      />
+    </>
   );
 } 

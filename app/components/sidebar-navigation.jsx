@@ -19,7 +19,8 @@ import {
   Clock,
   Star,
   Bookmark,
-  LayoutDashboard
+  LayoutDashboard,
+  Presentation
 } from 'lucide-react';
 
 // Hover intent: open a beat after the pointer arrives, close a beat after it leaves,
@@ -71,6 +72,7 @@ export default function SidebarNavigation({ className = '', forceOpen = false, m
     { name: 'Problems', href: '/problems', icon: <Code className="h-5 w-5" /> },
     { name: 'Groups', href: '/groups', icon: <Users className="h-5 w-5" /> },
     { name: 'Playground', href: '/playground', icon: <PenTool className="h-5 w-5" />, badge: 'New' },
+    { name: 'Boards', href: '/boards', icon: <Presentation className="h-5 w-5" />, badge: 'New' },
     { name: 'Leaderboard', href: '/leaderboard', icon: <Trophy className="h-5 w-5" /> },
   ];
 

@@ -2,11 +2,9 @@ import { getServerSession } from "next-auth/next";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import AdminLayout from "@/app/components/admin/AdminLayout";
+import { privatePage } from '@/lib/seo';
 
-export const metadata = {
-  title: "Admin Portal - BroCode",
-  description: "Admin portal for BroCode platform",
-};
+export const metadata = privatePage('Admin Portal');
 
 export default async function Layout({ children }) {
   const session = await getServerSession(authOptions);
