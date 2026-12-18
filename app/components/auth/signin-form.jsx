@@ -6,12 +6,15 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 
+const safeCallback = (u) => (typeof u === 'string' && /^\/(?![\/\\])/.test(u) ? u : '/dashboard');
+
 export default function SignInForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const callbackUrl = safeCallback(searchParams.get('callbackUrl'));
 
   // Handle URL parameters for email and verified status
   useEffect(() => {
@@ -43,7 +46,7 @@ export default function SignInForm() {
       } else {
         toast.success('Signed in successfully');
         router.refresh();
-        router.push('/dashboard');
+        router.push(callbackUrl);
       }
     } catch (error) {
       toast.error('Something went wrong');
@@ -54,7 +57,7 @@ export default function SignInForm() {
   };
 
   const handleGoogleSignIn = () => {
-    signIn('google', { callbackUrl: '/dashboard' });
+    signIn('google', { callbackUrl });
   };
 
   return (
@@ -165,7 +168,7 @@ export default function SignInForm() {
       <div className="text-center text-sm text-muted-foreground">
         Don&apos;t have an account?{' '}
         <Link
-          href="/auth/signup"
+          href={callbackUrl === '/dashboard' ? '/auth/signup' : `/auth/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`}
           className="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 transition-colors"
         >
           Sign up for free

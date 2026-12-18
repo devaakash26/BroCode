@@ -47,7 +47,7 @@ function socketUrl() {
  */
 export default function useBoardSync({ boardId, token }) {
   const [doc] = useState(() => new Y.Doc());
-  const [status, setStatus] = useState('loading'); // loading | connecting | synced | offline | error
+  const [status, setStatus] = useState('loading'); // loading | connecting | synced | offline | degraded | error
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null); // { board, role, me }
   const [peers, setPeers] = useState([]);
@@ -191,6 +191,12 @@ export default function useBoardSync({ boardId, token }) {
         if (err?.message === 'unauthorized') {
           setError('forbidden');
           setStatus('error');
+        } else if (err?.message === 'sync_misconfigured' || err?.message === 'server_error') {
+          // The sync server answered but couldn't accept us: not the user's network.
+          setError(err.message);
+          setStatus('degraded');
+          // socket.io doesn't retry after a server-side rejection, so we do.
+          if (!socket.active) setTimeout(() => !cancelled && !socket.connected && socket.connect(), 8000);
         } else setStatus('offline');
       });
       socket.on('board:update', (update, metaInfo) => {

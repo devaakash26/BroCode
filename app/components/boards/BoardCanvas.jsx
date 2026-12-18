@@ -224,6 +224,11 @@ export default function BoardCanvas({
         const { ox, oy, z } = view.current;
         return { x: (size.current.w / 2 - ox) / z, y: (size.current.h / 2 - oy) / z };
       },
+      panTo: (x, y) => {
+        const { z } = view.current;
+        view.current = { z, ox: size.current.w / 2 - x * z, oy: size.current.h / 2 - y * z };
+        viewChanged();
+      },
       edit: (id) => setEditing(id),
       focusObject: (id) => {
         const o = store.map.get(id);
