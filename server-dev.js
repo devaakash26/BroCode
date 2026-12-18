@@ -3,6 +3,7 @@ const http = require("http");
 const next = require("next");
 const { Server } = require("socket.io");
 const { registerPlayground } = require("./socket-playground");
+const { registerBoards } = require("./board-sync");
 const path = require("path");
 const fs = require("fs");
 const { PrismaClient } = require("@prisma/client");
@@ -289,7 +290,7 @@ app.prepare().then(() => {
     transports: ["websocket", "polling"],
     pingTimeout: 60000,
     pingInterval: 25000,
-    maxHttpBufferSize: 1e6,
+    maxHttpBufferSize: 4e6, // room for a board's offline edits on reconnect
     connectTimeout: 30000,
     perMessageDeflate: { threshold: 1024 },
   });
@@ -657,6 +658,9 @@ app.prepare().then(() => {
         image: userData?.image || null,
       })),
   });
+
+  // Mirro whiteboards: realtime CRDT sync + async AI worker (board-sync/)
+  registerBoards(io, { prisma, app: expressApp });
 
   // Health check route
   expressApp.get("/socket-health", (req, res) => {

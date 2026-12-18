@@ -5,11 +5,9 @@ import Link from 'next/link';
 import { Users, Plus, ChevronRight, AlertTriangle, RefreshCw, Search, Globe, Code } from 'lucide-react';
 import { LoadingPage } from '@/components/ui/loading';
 import { Button } from '@/components/ui/button';
+import { privatePage } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Groups - BroCode',
-  description: 'Find, create, and manage your coding groups.',
-};
+export const metadata = privatePage('Groups', 'Find, create, and manage your coding groups.');
 
 async function getGroups(userId) {
   try {

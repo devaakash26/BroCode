@@ -73,12 +73,17 @@ module.exports = {
           '0%': { backgroundColor: 'var(--highlight-start)' },
           '100%': { backgroundColor: 'var(--highlight-end)' },
         },
+        "judge-slide": {
+          from: { transform: 'translateX(-100%)' },
+          to: { transform: 'translateX(300%)' },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "fade-in": "fade-in 0.5s ease-out",
         "highlight": "highlight 2s ease-in-out",
+        "judge-slide": "judge-slide 1.2s ease-in-out infinite",
       },
     },
   },

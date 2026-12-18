@@ -1,29 +1,46 @@
 import { prisma } from '@/app/lib/db';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import CodeEditor from '@/app/components/problems/code-editor';
 import Link from 'next/link';
 import ProblemSplit from '@/app/components/problems/ProblemSplit';
 import { ChevronLeft, BookOpen, Info, Zap } from 'lucide-react';
 import BookmarkButton from '@/app/components/problems/BookmarkButton';
+import JsonLd from '@/app/components/seo/JsonLd';
+import { pageMetadata, parseProblemParam, problemDescription, problemJsonLd, problemKeywords, problemPath } from '@/lib/seo';
+import { getProblemSeo } from './seo-data';
 
 export async function generateMetadata({ params }) {
-  const problem = await prisma.problem.findUnique({
-    where: { id: params.id },
-    select: { title: true },
-  });
-
+  const problem = await getProblemSeo(params.id);
   if (!problem) {
-    return {
-      title: 'Problem Not Found',
-    };
+    return { title: 'Problem Not Found', robots: { index: false, follow: false } };
+  }
+  // One URL per problem: /problems/<id> and stale slugs 308 to the canonical
+  // slug. Done here because metadata resolves before the streamed response
+  // (loading.jsx) commits a 200; the page repeats the check as a fallback.
+  if (`/problems/${params.id}` !== problemPath(problem)) {
+    permanentRedirect(problemPath(problem));
   }
 
-  return {
-    title: `${problem.title} - BroCode`,
-    description: `Solve the ${problem.title} problem on BroCode`,
-  };
+  const difficulty = problem.difficulty.charAt(0) + problem.difficulty.slice(1).toLowerCase();
+  return pageMetadata({
+    title: `${problem.title} – ${difficulty} DSA Problem`,
+    description: problemDescription(problem),
+    path: problemPath(problem),
+    keywords: problemKeywords(problem),
+    type: 'article',
+    image: { url: `${problemPath(problem)}/opengraph-image`, width: 1200, height: 630, alt: `${problem.title} – ${difficulty} coding problem on BroCode` },
+    // Group-only problems can be public to members but aren't for search engines.
+    noIndex: problem.isCustom,
+    extra: {
+      openGraph: {
+        publishedTime: problem.createdAt.toISOString(),
+        modifiedTime: problem.updatedAt.toISOString(),
+        tags: problem.tags,
+      },
+    },
+  });
 }
 
 async function getProblem(id, userId) {
@@ -83,10 +100,15 @@ export default async function ProblemDetailPage({ params }) {
   const session = await getServerSession(authOptions);
   const userId = session?.user?.id;
   
-  const problem = await getProblem(params.id, userId);
+  const problem = await getProblem(parseProblemParam(params.id), userId);
 
   if (!problem) {
     notFound();
+  }
+
+  const canonicalPath = problemPath(problem);
+  if (`/problems/${params.id}` !== canonicalPath) {
+    permanentRedirect(canonicalPath);
   }
 
   const initialCode = problem.lastSubmission?.code || '';
@@ -94,6 +116,7 @@ export default async function ProblemDetailPage({ params }) {
 
   return (
     <div className="max-w-[1680px] mx-auto px-4 sm:px-6 py-4">
+      {!problem.isCustom && <JsonLd data={problemJsonLd(problem)} />}
       <div className="flex items-center mb-3">
         <Link 
           href="/problems" 

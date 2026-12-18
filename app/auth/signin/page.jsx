@@ -1,10 +1,8 @@
 import SignInForm from '@/app/components/auth/signin-form';
 import InteractiveBackground from '@/app/components/auth/interactive-background';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Sign In - BroCode',
-  description: 'Sign in to your BroCode account',
-};
+export const metadata = pageMetadata({ title: 'Sign In', description: 'Sign in to BroCode to keep practicing DSA problems, track your submissions and join coding challenges.', path: '/auth/signin' });
 
 export default function SignInPage() {
   return (

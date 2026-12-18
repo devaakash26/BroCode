@@ -7,6 +7,7 @@ import {
   Search, ChevronUp, ChevronDown, X, CheckCircle2,
   Circle, Tag, SlidersHorizontal, RotateCcw,
 } from 'lucide-react';
+import { problemPath } from '@/lib/seo';
 
 const DIFF_COLOR = { EASY: 'text-emerald-500', MEDIUM: 'text-amber-500', HARD: 'text-rose-500' };
 const DIFF_BG   = { EASY: 'bg-emerald-500/10', MEDIUM: 'bg-amber-500/10', HARD: 'bg-rose-500/10' };
@@ -243,7 +244,7 @@ export default function ClientProblemsPage({ initialProblems, stats }) {
                     {p.solved ? <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" /> : <Circle className="w-4 h-4 text-zinc-300 dark:text-zinc-600 mx-auto" />}
                   </td>
                   <td className="py-3 px-3">
-                    <Link href={`/problems/${p.id}`} className="font-medium text-zinc-800 dark:text-zinc-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    <Link href={problemPath(p)} className="font-medium text-zinc-800 dark:text-zinc-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                       {p.title}
                     </Link>
                   </td>
@@ -275,7 +276,7 @@ export default function ClientProblemsPage({ initialProblems, stats }) {
           {filtered.length === 0 ? (
             <div className="py-16 text-center text-zinc-400 dark:text-zinc-500 text-sm">No problems match your filters.</div>
           ) : filtered.map((p) => (
-            <Link key={p.id} href={`/problems/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
+            <Link key={p.id} href={problemPath(p)} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
               {p.solved ? <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> : <Circle className="w-4 h-4 text-zinc-300 dark:text-zinc-600 shrink-0" />}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100 truncate">{p.title}</p>

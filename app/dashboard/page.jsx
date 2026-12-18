@@ -4,11 +4,9 @@ import { redirect } from 'next/navigation';
 import { prisma } from '@/app/lib/db';
 import ClientDashboardPage from './client-page';
 import { redisHelpers } from '@/lib/redis';
+import { privatePage } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Dashboard - BroCode',
-  description: 'Your coding dashboard',
-};
+export const metadata = privatePage('Dashboard', 'Your coding dashboard');
 
 // Match Redis cache TTL (1 hour) to prevent unnecessary refetches
 export const revalidate = 3600; // ISR: revalidate every 1 hour

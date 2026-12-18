@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { problemPath } from '@/lib/seo';
 
 const StatusBadge = ({ status }) => {
   const statusConfig = {
@@ -100,7 +101,7 @@ const SubmissionsClient = () => {
             <TableRow key={submission.id}>
               <TableCell>
                 <Link
-                  href={`/problems/${submission.problem.id}`}
+                  href={problemPath(submission.problem)}
                   className="hover:underline"
                 >
                   {submission.problem.title}

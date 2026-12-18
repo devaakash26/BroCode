@@ -4,11 +4,15 @@ import { authOptions } from '@/lib/auth';
 import { ArrowRight, Code, Trophy, Users, Zap, BrainCircuit, UsersRound, Star, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Image from 'next/image';
+import JsonLd from '@/app/components/seo/JsonLd';
+import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, pageMetadata, siteJsonLd } from '@/lib/seo';
 
-export const metadata = {
-  title: 'BroCode - Ace Your Coding Interviews',
-  description: 'A platform to practice coding problems, compete with friends, and prepare for technical interviews.',
-};
+export const metadata = pageMetadata({
+  title: DEFAULT_TITLE,
+  absoluteTitle: true,
+  description: DEFAULT_DESCRIPTION,
+  path: '/',
+});
 
 export default async function HomePage() {
   const session = await getServerSession(authOptions);
@@ -18,6 +22,7 @@ export default async function HomePage() {
 
   return (
     <div className="flex flex-col min-h-screen bg-white dark:bg-gray-950">
+      <JsonLd data={siteJsonLd()} />
       <main className="flex-grow bg-white dark:bg-[#0D1117]">
         {/* Hero Section */}
         <section className="relative text-gray-900 dark:text-white">

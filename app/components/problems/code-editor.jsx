@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { useState, useEffect, useRef } from 'react';
 const Editor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
-import { Play, Save, CheckCircle, AlertCircle, Clock, RotateCcw, ChevronLeft, ChevronRight, ChevronDown, Check, Loader2, Zap, Code, X, Trophy, Sparkles } from 'lucide-react';
+import { Play, Save, AlertCircle, Clock, RotateCcw, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, Loader2, Zap, Code, X, Trophy, Sparkles, ListChecks } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { toast } from 'react-hot-toast';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
@@ -19,6 +19,8 @@ import {
   DialogDescription,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { ResultsView, ConsoleView, resultsBadge, resultsSummary, SUMMARY_TONE_CLASS } from './TestResultsPanel';
+import Celebration from './Celebration';
 
 const defaultLanguages = [
   { id: 'cpp', name: 'C++', defaultCode: '// Write your C++ solution here\n\n' },
@@ -270,14 +272,20 @@ export default function CodeEditor({
     return () => clearInterval(id);
   }, [isComputingComplexity]);
 
-  // Auto-open panel when results are available (and close it when results are cleared)
+  // Open the panel while judging (it shows live progress) and when results land;
+  // close it when results are cleared.
   useEffect(() => {
-    if (results) {
-      setIsPanelOpen(true);
-    } else {
-      setIsPanelOpen(false);
+    setIsPanelOpen(!!results || isRunning || isSubmitting);
+  }, [results, isRunning, isSubmitting]);
+
+  // Confetti when every test passes; a bigger show for an accepted submission.
+  const [celebration, setCelebration] = useState({ key: 0, big: false });
+  useEffect(() => {
+    if (results?.status === 'ACCEPTED' && results.testResults?.length) {
+      setCelebration({ key: Date.now(), big: !!results.isSubmission });
     }
   }, [results]);
+  const summary = resultsSummary(results);
 
   // Reset execution progress when not running
   useEffect(() => {
@@ -755,200 +763,6 @@ export default function CodeEditor({
     }
   };
 
-  const renderTestCaseResult = (testCase, index) => {
-    if (!results || !testCase) return null;
-
-    const testResult = results.testResults?.[index];
-
-    // If it's a hidden test case and we're not submitting, don't show it
-    const isHidden = testCase.isHidden;
-
-    // Don't show hidden test cases during run mode (only during submit)
-    if (isHidden && !isSubmitting && !results.isSubmission) {
-      return null;
-    }
-
-    // If there's no result for this test case, don't render anything
-    if (!testResult) return null;
-
-    return (
-      <div className={`mb-4 rounded-lg ${
-        testResult.passed ? 'bg-green-50 dark:bg-green-900/10' : 'bg-red-50 dark:bg-red-900/10'
-      }`}>
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {testResult.passed ? (
-              <CheckCircle className="h-5 w-5 text-green-500" />
-            ) : (
-              <AlertCircle className="h-5 w-5 text-red-500" />
-            )}
-            <h4 className="font-medium">
-              Test Case {index + 1} {isHidden && <span className="text-xs text-gray-500">(Hidden)</span>}
-            </h4>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400">
-              <Clock className="h-4 w-4" />
-              <span>{testResult.executionTime}ms</span>
-            </div>
-            {testResult.passed ? (
-              <span className="px-2 py-0.5 text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 rounded-full">
-                Passed
-              </span>
-            ) : (
-              <span className="px-2 py-0.5 text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200 rounded-full">
-                Failed
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="p-4">
-          {/* For hidden test cases, show limited information */}
-          {isHidden ? (
-            <div className="flex flex-col items-center justify-center p-4 text-gray-500 dark:text-gray-400">
-              <p className="text-sm text-center">
-                This is a hidden test case. {testResult.passed ? 'Your solution passed this test!' : 'Your solution failed on this test.'}
-              </p>
-              {!testResult.passed && testResult.error && (
-                <div className="mt-4 w-full text-red-600 dark:text-red-400">
-                  <p className="font-medium text-sm mb-1">Error:</p>
-                  <pre className="mt-1 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-sm overflow-x-auto whitespace-pre-wrap">
-                    {testResult.error}
-                  </pre>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div>
-                <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-1">
-                  <span>Input</span>
-                </p>
-                <pre className="p-3 bg-gray-100 dark:bg-gray-800 rounded text-sm overflow-x-auto whitespace-pre-wrap">
-                  {testCase.input}
-                </pre>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-1">
-                    <span>Expected Output</span>
-                  </p>
-                  <pre className="h-full p-3 bg-gray-100 dark:bg-gray-800 rounded text-sm overflow-x-auto whitespace-pre-wrap">
-                    {testCase.expectedOutput || testCase.output}
-                  </pre>
-                </div>
-
-                <div>
-                  <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-1">
-                    <span>Your Output</span>
-                  </p>
-                  <pre className={`h-full p-3 rounded text-sm overflow-x-auto whitespace-pre-wrap ${
-                    testResult.passed
-                      ? 'bg-green-50 dark:bg-green-900/20'
-                      : 'bg-red-50 dark:bg-red-900/20'
-                  }`}>
-                    {testResult.output || '(No output)'}
-                  </pre>
-                </div>
-              </div>
-
-              {!testResult.passed && testResult.error && (
-                <div className="text-red-600 dark:text-red-400">
-                  <p className="font-medium text-sm mb-1">Error:</p>
-                  <pre className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-sm overflow-x-auto whitespace-pre-wrap">
-                    {testResult.error}
-                  </pre>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  const renderResultsSummary = () => {
-    if (!results) return null;
-
-    const totalTests = results.testResults ? results.testResults.length : 0;
-    const passedTests = results.testResults ? results.testResults.filter(t => t.passed).length : 0;
-    const isSuccess = passedTests === totalTests && totalTests > 0;
-
-    return (
-      <div className={`mb-6 p-4 rounded-lg ${
-        isSuccess
-          ? 'bg-green-50 border border-green-200 dark:bg-green-900/20 dark:border-green-800'
-          : results.status === 'COMPILE_ERROR' || results.status === 'QUALITY_ERROR' || results.status === 'CLIENT_ERROR'
-            ? 'bg-red-50 border border-red-200 dark:bg-red-900/20 dark:border-red-800'
-            : 'bg-yellow-50 border border-yellow-200 dark:bg-yellow-900/20 dark:border-yellow-800'
-      }`}>
-        <div className="flex items-center justify-between">
-          <h3 className="font-semibold flex items-center gap-2">
-            {isSuccess ? (
-              <CheckCircle className="h-5 w-5 text-green-500" />
-            ) : results.status === 'COMPILE_ERROR' || results.status === 'QUALITY_ERROR' || results.status === 'CLIENT_ERROR' ? (
-              <AlertCircle className="h-5 w-5 text-red-500" />
-            ) : (
-              <AlertCircle className="h-5 w-5 text-yellow-500" />
-            )}
-            {results.status === 'COMPILE_ERROR'
-              ? 'Compile Error'
-              : results.status === 'QUALITY_ERROR'
-                ? 'Code Quality Error'
-                : results.status === 'CLIENT_ERROR'
-                  ? 'Error'
-                  : 'Test Summary'}
-          </h3>
-
-          {results.status !== 'COMPILE_ERROR' && results.status !== 'QUALITY_ERROR' && results.status !== 'CLIENT_ERROR' && (
-            <div className="text-sm">
-              <span className="font-medium">{passedTests}/{totalTests}</span> tests passed
-            </div>
-          )}
-        </div>
-
-        {(results.status === 'COMPILE_ERROR' || results.status === 'QUALITY_ERROR' || results.status === 'CLIENT_ERROR') ? (
-          <div className="mt-2 text-red-600 dark:text-red-400">
-            <pre className="mt-1 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-sm overflow-x-auto whitespace-pre-wrap">
-              {results.compileError || results.statusMessage}
-            </pre>
-            {results.status === 'QUALITY_ERROR' && (
-              <div className="mt-3 text-sm">
-                <p className="font-medium">Tips to improve your solution:</p>
-                <ul className="list-disc pl-5 mt-1 space-y-1">
-                  <li>Make sure your solution is complete and implements the required functionality</li>
-                  <li>Include proper function definitions with parameters</li>
-                  <li>Add necessary logic (loops, conditionals, etc.) for the problem</li>
-                  <li>Include return statements where needed</li>
-                  <li>Make sure your code follows the expected structure for the language</li>
-                </ul>
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="mt-2 w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5">
-              <div
-                className={`h-2.5 rounded-full ${passedTests === totalTests ? 'bg-green-500' : 'bg-yellow-500'}`}
-                style={{ width: `${totalTests > 0 ? (passedTests / totalTests) * 100 : 0}%` }}
-              ></div>
-            </div>
-
-            {results.executionTime && (
-              <div className="mt-2 text-sm text-gray-600 dark:text-gray-400 flex items-center gap-1">
-                <Clock className="h-4 w-4" />
-                <span>Total execution time: {results.executionTime}ms</span>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    );
-  };
-
   // Shared "AI is cooking" loading state for both the AI Review and
   // Complexity tabs — a rotating status line + pulsing glow, no model names.
   const renderCookingState = (steps, step) => (
@@ -1399,83 +1213,113 @@ export default function CodeEditor({
         />
       </div>
 
+      {/* Collapsed results bar: always there, so a closed panel can be reopened. */}
+      <button
+        type="button"
+        onClick={() => setIsPanelOpen(true)}
+        aria-expanded={isPanelOpen}
+        className="group shrink-0 flex items-center justify-between gap-3 h-9 px-3 border-t border-gray-200 dark:border-white/[0.07] bg-gray-50/80 dark:bg-[#121823] hover:bg-gray-100 dark:hover:bg-[#161d2a] transition-colors"
+      >
+        <span className="flex items-center gap-2 min-w-0 text-[13px] font-medium text-gray-700 dark:text-gray-200">
+          <ListChecks className="w-4 h-4 text-gray-400" />
+          Test Results
+          {isRunning || isSubmitting ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-normal text-gray-500 dark:text-gray-400">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+              {isSubmitting ? 'Judging submission…' : 'Running…'}
+            </span>
+          ) : summary ? (
+            <span className={`inline-flex items-center gap-1.5 h-5 px-2 rounded-full text-[11px] font-semibold ring-1 ring-inset ${SUMMARY_TONE_CLASS[summary.tone]}`}>
+              {summary.label}
+              {summary.count && <span className="tabular-nums opacity-80">· {summary.count}</span>}
+            </span>
+          ) : (
+            <span className="truncate text-xs font-normal text-gray-400 dark:text-gray-500">Run your code to see results</span>
+          )}
+        </span>
+        <span className="flex items-center gap-1 text-xs text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 transition-colors">
+          Open
+          <ChevronUp className="w-3.5 h-3.5" />
+        </span>
+      </button>
+
+      <Celebration fireKey={celebration.key} big={celebration.big} />
+
       {/* Results Panel */}
       <div
         ref={resultsPanelRef}
-        className={`absolute bottom-0 left-0 right-0 bg-background border-t transform transition-transform duration-300 ease-in-out ${
+        className={`absolute bottom-0 left-0 right-0 flex flex-col bg-white dark:bg-[#0f141d] border-t border-gray-200 dark:border-white/[0.08] shadow-[0_-12px_32px_-12px_rgba(15,23,42,0.18)] dark:shadow-[0_-16px_40px_-12px_rgba(0,0,0,0.6)] transform transition-transform duration-300 ease-out ${
           isPanelOpen ? 'translate-y-0' : 'translate-y-full'
         }`}
-        style={{ maxHeight: '50vh', zIndex: 40 }}
+        style={{ height: '52vh', zIndex: 40 }}
       >
-        <button
-          onClick={() => setIsPanelOpen(false)}
-          className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 z-50"
-        >
-          <X className="w-5 h-5" />
-        </button>
-        <div className="flex border-b">
+        <div className="flex items-center justify-between h-10 pl-1 pr-2 shrink-0 border-b border-gray-200 dark:border-white/[0.07] bg-gray-50/80 dark:bg-[#121823]">
+          <div role="tablist" className="flex items-stretch h-full">
+            {[
+              { id: 'results', label: 'Results' },
+              { id: 'console', label: 'Console' },
+              { id: 'ai', label: 'AI Review', icon: Zap },
+              { id: 'complexity', label: 'Complexity', icon: Clock },
+            ].map((tab) => {
+              const active = activeTab === tab.id;
+              const badge = tab.id === 'results' ? resultsBadge(results) : null;
+              const busy =
+                (tab.id === 'results' && (isRunning || isSubmitting)) ||
+                (tab.id === 'ai' && isAnalyzing) ||
+                (tab.id === 'complexity' && isComputingComplexity);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative inline-flex items-center gap-1.5 px-3 text-[13px] font-medium transition-colors ${
+                    active
+                      ? 'text-gray-900 dark:text-white'
+                      : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+                  }`}
+                >
+                  {tab.icon && <tab.icon className="w-3.5 h-3.5" />}
+                  {tab.label}
+                  {busy && <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />}
+                  {!busy && badge && (
+                    <span
+                      className={`inline-flex items-center h-[18px] px-1.5 rounded text-[10px] font-semibold tabular-nums ${
+                        badge.ok
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-rose-500/15 text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {badge.passed}/{badge.total}
+                    </span>
+                  )}
+                  {!busy && tab.id === 'ai' && aiAnalysis?.available && !active && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                  )}
+                  {active && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-indigo-500" />}
+                </button>
+              );
+            })}
+          </div>
           <button
-            className={`px-4 py-2 text-sm font-medium ${
-              activeTab === 'results' ? 'border-b-2 border-b-primary' : ''
-            }`}
-            onClick={() => setActiveTab('results')}
+            type="button"
+            onClick={() => setIsPanelOpen(false)}
+            title="Close panel"
+            className="inline-flex items-center justify-center w-7 h-7 rounded-md text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-white/[0.06] transition-colors"
           >
-            Results
-          </button>
-          <button
-            className={`px-4 py-2 text-sm font-medium ${
-              activeTab === 'console' ? 'border-b-2 border-b-primary' : ''
-            }`}
-            onClick={() => setActiveTab('console')}
-          >
-            Console
-          </button>
-          <button
-            className={`px-4 py-2 text-sm font-medium flex items-center gap-1.5 ${
-              activeTab === 'ai' ? 'border-b-2 border-b-primary' : ''
-            }`}
-            onClick={() => setActiveTab('ai')}
-          >
-            <Zap className="w-3.5 h-3.5" />
-            AI Review
-            {isAnalyzing && <span className="loading loading-spinner loading-sm"></span>}
-            {!isAnalyzing && aiAnalysis?.available && activeTab !== 'ai' && (
-              <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
-            )}
-          </button>
-          <button
-            className={`px-4 py-2 text-sm font-medium flex items-center gap-1.5 ${
-              activeTab === 'complexity' ? 'border-b-2 border-b-primary' : ''
-            }`}
-            onClick={() => setActiveTab('complexity')}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            Complexity
-            {isComputingComplexity && <span className="loading loading-spinner loading-sm"></span>}
+            <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-4 overflow-y-auto" style={{maxHeight: 'calc(50vh - 41px)'}}>
+        <div className="flex-1 min-h-0 overflow-y-auto p-4">
           {activeTab === 'results' && (
-            <div>
-              {renderResultsSummary()}
-              <div className="space-y-4">
-                {results?.testResults?.map((result, index) => {
-                  const currentTestCases = results.isSubmission
-                    ? testCases
-                    : testCases.filter(tc => tc.isExample);
-                  return renderTestCaseResult(currentTestCases[index], index);
-                })}
-              </div>
-            </div>
+            <ResultsView
+              results={results}
+              testCases={testCases}
+              judging={isSubmitting ? 'submit' : isRunning ? 'run' : null}
+            />
           )}
-          {activeTab === 'console' && (
-            <div>
-              <h3 className="font-semibold mb-2">Console Output</h3>
-              <pre className="bg-gray-100 dark:bg-gray-800 rounded p-4 text-sm whitespace-pre-wrap">
-                {results?.consoleOutput || 'No console output for this run.'}
-              </pre>
-            </div>
-          )}
+          {activeTab === 'console' && <ConsoleView text={results?.consoleOutput} />}
           {activeTab === 'ai' && <div>{renderAiAnalysis()}</div>}
           {activeTab === 'complexity' && <div>{renderComplexity()}</div>}
         </div>

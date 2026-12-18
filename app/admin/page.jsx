@@ -3,11 +3,9 @@ import { Users, BookOpen, Layers, UserCheck, FileCheck2 } from 'lucide-react';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import AdminDashboardAnalytics from '@/app/components/admin/AdminDashboardAnalytics';
+import { privatePage } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Admin Dashboard - BroCode',
-  description: 'Admin dashboard for managing users, problems, and site settings.',
-};
+export const metadata = privatePage('Admin Dashboard');
 
 export const revalidate = 10; // Revalidate every 10 seconds for real-time data
 

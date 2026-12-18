@@ -2,16 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/app/lib/db";
-import axios from "axios";
-import { JUDGE0_URL, getJudge0Headers, isJudge0Configured } from "@/lib/judge0";
-
-const languageToJudge0Id = {
-  javascript: 63, // Node.js 12.14.0
-  python: 71, // Python 3.8.1
-  java: 62, // Java OpenJDK 13.0.1
-  cpp: 54, // C++ GCC 9.2.0
-  c: 50, // C (GCC 9.2.0)
-};
+import { isExecutorConfigured, isSupportedLanguage, runBatch } from "@/lib/code-runner";
 
 // Helper to wrap user code in proper boilerplate
 function wrapCodeWithBoilerplate(userCode, language, problem) {
@@ -127,7 +118,7 @@ function extractMainFunctionName(title, language) {
 
 export async function POST(request) {
   try {
-    if (!isJudge0Configured()) {
+    if (!isExecutorConfigured()) {
       return NextResponse.json(
         {
           message:
@@ -158,8 +149,7 @@ export async function POST(request) {
       );
     }
 
-    const languageId = languageToJudge0Id[language];
-    if (!languageId) {
+    if (!isSupportedLanguage(language)) {
       return NextResponse.json(
         { message: `Language '${language}' is not supported.` },
         { status: 400 },
@@ -187,70 +177,50 @@ export async function POST(request) {
 
     const completeCode = wrapCodeWithBoilerplate(code, language, problem);
 
-    const submissions = problem.testCasesRel.map((testCase) => ({
-      language_id: languageId,
-      source_code: completeCode,
-      stdin: testCase.input,
-      expected_output: testCase.expectedOutput || testCase.output,
-    }));
+    const tests = problem.testCasesRel;
+    const results = await runBatch({
+      language,
+      code: completeCode,
+      stdins: tests.map((t) => t.input),
+      expectedOutputs: tests.map((t) => t.expectedOutput || t.output),
+      timeoutMs: 60_000,
+    });
 
-    const createSubmissionsResponse = await axios.post(
-      `${JUDGE0_URL}/submissions/batch?base64_encoded=false`,
-      {
-        submissions,
-      },
-      {
-        headers: getJudge0Headers(),
-      },
-    );
-
-    const submissionTokens = createSubmissionsResponse.data.map((s) => s.token);
-
-    let testResults = [];
-    let processing = true;
-    while (processing) {
-      await new Promise((resolve) => setTimeout(resolve, 1000)); // Poll every second
-
-      const getSubmissionsResponse = await axios.get(
-        `${JUDGE0_URL}/submissions/batch?tokens=${submissionTokens.join(",")}&base64_encoded=false&fields=status_id,stdout,stderr,compile_output,token`,
-        {
-          headers: getJudge0Headers(),
-        },
-      );
-
-      const results = getSubmissionsResponse.data.submissions;
-
-      const stillProcessing = results.some(
-        (r) => r.status_id === 1 || r.status_id === 2,
-      ); // In Queue or Processing
-      if (!stillProcessing) {
-        processing = false;
-        testResults = results.map((result, index) => {
-          const testCase = problem.testCasesRel[index];
-          const passed = result.status_id === 3; // 3 is "Accepted"
-          let output =
-            result.stdout || result.stderr || result.compile_output || "";
-
-          return {
-            testCaseNumber: index + 1,
-            input: testCase.input,
-            expectedOutput: testCase.expectedOutput || testCase.output,
-            output: output.trim(),
-            passed,
-            error: passed ? null : result.stderr || result.compile_output,
-          };
-        });
+    const testResults = results.map((result, index) => {
+      const testCase = tests[index];
+      const base = {
+        testCaseNumber: index + 1,
+        input: testCase.input,
+        expectedOutput: testCase.expectedOutput || testCase.output,
+      };
+      if (!result) {
+        return { ...base, output: "", passed: false, status: "Timed Out", error: "Timed out waiting for the judge" };
       }
-    }
+      const passed = result.status.id === 3; // 3 is "Accepted"
+      return {
+        ...base,
+        output: (result.stdout || "").trim(),
+        stderr: result.stderr || null,
+        passed,
+        status: result.status.description,
+        error: passed ? null : result.compile_output || result.stderr || result.message || null,
+        executionTime: result.time != null ? parseFloat(result.time) : null, // seconds
+        memoryUsed: result.memory ?? null, // KB
+      };
+    });
 
-    const allPassed = testResults.every((r) => r.passed);
+    const allPassed = testResults.length > 0 && testResults.every((r) => r.passed);
+    const compileFailure = results.find((r) => r?.status?.id === 6);
 
     return NextResponse.json(
       {
-        status: allPassed ? "ACCEPTED" : "WRONG_ANSWER",
+        status: allPassed ? "ACCEPTED" : compileFailure ? "COMPILE_ERROR" : "WRONG_ANSWER",
         statusMessage: allPassed
           ? "All test cases passed!"
-          : "One or more test cases failed.",
+          : compileFailure
+            ? "Your code failed to compile."
+            : "One or more test cases failed.",
+        compileError: compileFailure ? compileFailure.compile_output || compileFailure.stderr || null : undefined,
         testResults: testResults,
         consoleOutput: testResults
           .map(

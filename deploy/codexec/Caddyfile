@@ -1,0 +1,5 @@
+# Caddy gets and renews a Let's Encrypt certificate for this host on its own.
+{$CODEXEC_DOMAIN} {
+	encode gzip
+	reverse_proxy api:8080
+}

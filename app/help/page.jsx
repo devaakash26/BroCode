@@ -67,7 +67,7 @@ export default function HelpPage() {
     <div className="flex justify-center items-center py-12">
       <Card className="w-full max-w-2xl mx-4">
         <CardHeader>
-          <CardTitle className="text-3xl font-bold text-center">Help & Support</CardTitle>
+          <h1 className="text-3xl font-bold text-center leading-none tracking-tight">Help & Support</h1>
           <CardDescription className="text-center text-gray-500 dark:text-gray-400 pt-2">
             Have a question or need assistance? Fill out the form below and our team will get back to you shortly.
           </CardDescription>

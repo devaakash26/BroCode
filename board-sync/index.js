@@ -1,0 +1,392 @@
+const express = require("express");
+const { Adapter: InMemoryAdapter } = require("socket.io-adapter");
+const Y = require("yjs");
+const { createDocHelpers } = require("../lib/boards/doc");
+const { verifyBoardToken, checkInternalSecret } = require("../lib/boards/token");
+const { resolveBoardAccess } = require("../lib/boards/access");
+const { canEdit, MAX_OBJECTS } = require("../lib/boards/model");
+const { createBoardStore } = require("./store");
+const { createAiWorker } = require("./ai-worker");
+
+const helpers = createDocHelpers(Y);
+const MAX_UPDATE_BYTES = 2 * 1024 * 1024;
+const IDLE_EVICT_MS = 5 * 60 * 1000;
+const PEER = Symbol("peer-instance");
+const CURSOR_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"];
+
+const room = (boardId) => `board:${boardId}`;
+const isBoardId = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{6,40}$/.test(id);
+
+function colorFor(userId) {
+  let h = 0;
+  for (const c of String(userId)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return CURSOR_COLORS[h % CURSOR_COLORS.length];
+}
+
+function toUint8(data) {
+  if (data instanceof Uint8Array) return data;
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  return null;
+}
+
+/**
+ * Mirro realtime sync service, mounted on an existing socket.io server.
+ *
+ * - Namespace `/boards`; clients authenticate with a signed board token and
+ *   their role is read from the database on join (and refreshed on change).
+ * - One Y.Doc per open board is kept in memory. Every change — from a socket,
+ *   the REST API or the AI worker — is applied to that doc, and a single
+ *   doc "update" listener persists it, broadcasts it to the room and forwards
+ *   it to other sync instances (socket.io Redis adapter → serverSideEmit).
+ * - Internal HTTP API (`/internal/boards/*`, shared secret) lets the Next.js
+ *   API read and write objects through the same CRDT.
+ */
+function registerBoards(io, { prisma, app, log = console, aiWorker = process.env.BOARD_AI_WORKER !== "off" }) {
+  if (!prisma?.board) {
+    log.warn("[board-sync] Prisma board models missing — run `prisma generate` and apply the migration. Boards disabled.");
+    return null;
+  }
+  const nsp = io.of("/boards");
+  const store = createBoardStore(prisma, log);
+  const docs = new Map(); // boardId → { doc, loading, lastUsed }
+  // Forward updates to other sync instances only when the adapter can (e.g.
+  // the Redis adapter). The default in-memory adapter can't: it would log an
+  // error per call and never answer peer-state requests.
+  let peerSync = null;
+  const peers = () => {
+    if (peerSync === null) peerSync = !!nsp.adapter && nsp.adapter.serverSideEmit !== InMemoryAdapter.prototype.serverSideEmit;
+    return peerSync;
+  };
+
+  function emitToBoard(boardId, event, payload) {
+    nsp.to(room(boardId)).emit(event, payload);
+  }
+
+  function toPeers(event, ...args) {
+    if (!peers()) return;
+    try {
+      nsp.serverSideEmit(event, ...args);
+    } catch (err) {
+      peerSync = false; // in-memory adapter: single instance, nothing to forward
+      log.log?.(`[board-sync] single-instance mode (${err.message})`);
+    }
+  }
+
+  function attach(boardId, doc) {
+    doc.on("update", (update, origin) => {
+      const entry = docs.get(boardId);
+      if (entry) entry.lastUsed = Date.now();
+      if (origin === PEER) return; // the instance that made it already persisted + broadcast
+      store.append(boardId, update, doc.getMap("objects").size);
+      const meta = origin && origin.ai ? { ai: origin.ai, by: origin.by } : null;
+      const target = origin && origin.socketId ? nsp.to(room(boardId)).except(origin.socketId) : nsp.to(room(boardId));
+      target.emit("board:update", update, meta);
+      // base64: adapters re-encode binary arguments of serverSideEmit inconsistently
+      toPeers("board:peer-update", boardId, Buffer.from(update).toString("base64"));
+    });
+  }
+
+  function mergePeerState(boardId, doc) {
+    if (!peers()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, 1500); // don't let a slow peer block the join
+      try {
+        nsp.serverSideEmit("board:peer-state", boardId, (err, responses) => {
+          for (const r of responses || []) {
+            if (typeof r !== "string") continue;
+            try {
+              Y.applyUpdate(doc, new Uint8Array(Buffer.from(r, "base64")), PEER);
+            } catch {}
+          }
+          clearTimeout(timer);
+          resolve();
+        });
+      } catch (err) {
+        clearTimeout(timer);
+        peerSync = false;
+        log.log?.(`[board-sync] single-instance mode (${err.message})`);
+        resolve();
+      }
+    });
+  }
+
+  async function getDoc(boardId) {
+    let entry = docs.get(boardId);
+    if (!entry) {
+      entry = { doc: null, lastUsed: Date.now(), loading: null };
+      entry.loading = store.load(boardId).then(
+        async (doc) => {
+          if (!doc) {
+            docs.delete(boardId);
+            return null;
+          }
+          // Another instance may hold updates it hasn't flushed to the database yet.
+          await mergePeerState(boardId, doc);
+          entry.doc = doc;
+          attach(boardId, doc);
+          return doc;
+        },
+        (err) => {
+          docs.delete(boardId);
+          throw err;
+        },
+      );
+      docs.set(boardId, entry);
+    }
+    entry.lastUsed = Date.now();
+    return entry.doc || entry.loading;
+  }
+
+  async function evictIdle() {
+    const now = Date.now();
+    for (const [boardId, entry] of docs) {
+      if (!entry.doc || now - entry.lastUsed < IDLE_EVICT_MS) continue;
+      if (nsp.adapter.rooms.get(room(boardId))?.size) continue;
+      docs.delete(boardId);
+      await store.flush();
+      if (store.needsCompaction(boardId)) await store.compact(boardId);
+      store.forget(boardId);
+      entry.doc.destroy();
+    }
+  }
+  const evictTimer = setInterval(() => evictIdle().catch(() => {}), 60_000);
+  evictTimer.unref?.();
+
+  async function peersOf(boardId) {
+    const sockets = await nsp.in(room(boardId)).fetchSockets();
+    return sockets.map((s) => ({
+      peerId: s.id,
+      userId: s.data.user.id,
+      name: s.data.user.name,
+      image: s.data.user.image,
+      color: s.data.color,
+      role: s.data.role,
+    }));
+  }
+  const broadcastPeers = async (boardId) => emitToBoard(boardId, "board:peers", await peersOf(boardId));
+
+  async function refreshRoles(boardId) {
+    const sockets = await nsp.in(room(boardId)).local.fetchSockets();
+    for (const s of sockets) {
+      const access = await resolveBoardAccess(prisma, boardId, s.data.user.id);
+      if (!access) {
+        s.emit("board:kicked", { reason: "Your access to this board was removed." });
+        s.disconnect(true);
+      } else if (access.role !== s.data.role) {
+        s.data.role = access.role;
+        s.emit("board:role", { role: access.role });
+      }
+    }
+    await broadcastPeers(boardId);
+  }
+
+  nsp.on("board:peer-update", (boardId, encoded) => {
+    const entry = docs.get(boardId);
+    if (!entry?.doc || typeof encoded !== "string") return;
+    try {
+      Y.applyUpdate(entry.doc, new Uint8Array(Buffer.from(encoded, "base64")), PEER);
+    } catch (err) {
+      log.warn("[board-sync] bad peer update:", err.message);
+    }
+  });
+  nsp.on("board:peer-state", (boardId, reply) => {
+    const entry = docs.get(boardId);
+    if (typeof reply === "function") reply(entry?.doc ? Buffer.from(Y.encodeStateAsUpdate(entry.doc)).toString("base64") : null);
+  });
+  nsp.on("board:peer-refresh-roles", (boardId) => refreshRoles(boardId).catch(() => {}));
+  nsp.on("board:peer-closed", (boardId) => {
+    const entry = docs.get(boardId);
+    docs.delete(boardId);
+    entry?.doc?.destroy();
+  });
+
+  // ── Sockets ──────────────────────────────────────────────────────────────────
+  nsp.use(async (socket, next) => {
+    try {
+      const tok = verifyBoardToken(socket.handshake.auth?.token);
+      if (!tok) return next(new Error("unauthorized"));
+      const user = await prisma.user.findUnique({
+        where: { id: tok.userId },
+        select: { id: true, name: true, email: true, image: true },
+      });
+      if (!user) return next(new Error("unauthorized"));
+      socket.data.user = { id: user.id, name: user.name || user.email.split("@")[0], image: user.image };
+      socket.data.tokenBoard = tok.boardId;
+      socket.data.color = colorFor(user.id);
+      next();
+    } catch (err) {
+      log.error("[board-sync] auth error:", err.message);
+      next(new Error("server_error"));
+    }
+  });
+
+  nsp.on("connection", (socket) => {
+    const user = socket.data.user;
+
+    socket.on("board:join", async (payload, ack) => {
+      if (typeof ack !== "function") return;
+      const boardId = payload?.boardId;
+      if (!isBoardId(boardId)) return ack({ error: "not_found" });
+      if (socket.data.tokenBoard && socket.data.tokenBoard !== boardId) return ack({ error: "forbidden" });
+      try {
+        const access = await resolveBoardAccess(prisma, boardId, user.id);
+        if (!access) return ack({ error: "forbidden" });
+        const doc = await getDoc(boardId);
+        if (!doc) return ack({ error: "not_found" });
+        if (socket.data.boardId && socket.data.boardId !== boardId) socket.leave(room(socket.data.boardId));
+        socket.join(room(boardId));
+        socket.data.boardId = boardId;
+        socket.data.role = access.role;
+        ack({
+          ok: true,
+          role: access.role,
+          board: access.board,
+          me: { ...user, color: socket.data.color, peerId: socket.id },
+          state: Y.encodeStateAsUpdate(doc),
+        });
+        broadcastPeers(boardId).catch(() => {});
+      } catch (err) {
+        log.error("[board-sync] join error:", err);
+        ack({ error: "server_error" });
+      }
+    });
+
+    socket.on("board:update", (data, ack) => {
+      const reply = typeof ack === "function" ? ack : () => {};
+      const boardId = socket.data.boardId;
+      const entry = boardId && docs.get(boardId);
+      if (!entry?.doc) return reply({ error: "not_joined" });
+      if (!canEdit(socket.data.role)) return reply({ error: "read_only" });
+      const update = toUint8(data);
+      if (!update || update.byteLength > MAX_UPDATE_BYTES) return reply({ error: "too_large" });
+      if (helpers.objectsOf(entry.doc).size > MAX_OBJECTS) return reply({ error: "board_full" });
+      try {
+        Y.applyUpdate(entry.doc, update, { socketId: socket.id, userId: user.id });
+        reply({ ok: true });
+      } catch (err) {
+        log.warn("[board-sync] bad update:", err.message);
+        reply({ error: "bad_update" });
+      }
+    });
+
+    socket.on("board:cursor", (p) => {
+      const boardId = socket.data.boardId;
+      if (!boardId || !p) return;
+      const x = Number(p.x);
+      const y = Number(p.y);
+      socket.volatile.to(room(boardId)).emit("board:cursor", {
+        peerId: socket.id,
+        x: Number.isFinite(x) ? x : null,
+        y: Number.isFinite(y) ? y : null,
+        sel: Array.isArray(p.sel) ? p.sel.filter((s) => typeof s === "string").slice(0, 50) : [],
+      });
+    });
+
+    socket.on("disconnect", () => {
+      const boardId = socket.data.boardId;
+      if (!boardId) return;
+      socket.to(room(boardId)).emit("board:peerLeft", { peerId: socket.id });
+      broadcastPeers(boardId).catch(() => {});
+    });
+  });
+
+  // ── AI worker (runs in this process unless BOARD_AI_WORKER=off) ──────────────
+  const worker = aiWorker ? createAiWorker({ prisma, getDoc, helpers, emitToBoard, log }) : null;
+
+  // ── Internal HTTP API (Next.js API → sync service) ───────────────────────────
+  if (app) {
+    const r = express.Router();
+    r.use(express.json({ limit: "8mb" }));
+    r.use((req, res, next) => (checkInternalSecret(req.get("x-board-internal")) ? next() : res.status(401).json({ error: "unauthorized" })));
+
+    const withDoc = (fn) => async (req, res) => {
+      try {
+        if (!isBoardId(req.params.id)) return res.status(404).json({ error: "board not found" });
+        const doc = await getDoc(req.params.id);
+        if (!doc) return res.status(404).json({ error: "board not found" });
+        await fn(doc, req, res);
+      } catch (err) {
+        log.error("[board-sync] internal error:", err);
+        res.status(500).json({ error: "sync server error" });
+      }
+    };
+    const restOrigin = (req) => ({ rest: true, userId: req.body?.userId || null });
+
+    r.get("/boards/:id/objects", withDoc((doc, req, res) => res.json({ objects: helpers.listObjects(doc) })));
+
+    r.post("/boards/:id/objects", withDoc((doc, req, res) => {
+      const list = Array.isArray(req.body?.objects) ? req.body.objects : [req.body?.object];
+      if (!list.length || !list[0]) return res.status(400).json({ error: "object required" });
+      if (helpers.objectsOf(doc).size + list.length > MAX_OBJECTS) return res.status(400).json({ error: "board is full" });
+      const out = helpers.createObjects(doc, list, { origin: restOrigin(req), createdBy: req.body?.userId || null });
+      if (out.error) return res.status(400).json({ error: out.error });
+      res.status(201).json({ ids: out.ids });
+    }));
+
+    r.patch("/boards/:id/objects/:oid", withDoc((doc, req, res) => {
+      const out = helpers.updateObject(doc, req.params.oid, req.body?.patch || {}, { origin: restOrigin(req) });
+      if (out.error) return res.status(out.status || 400).json({ error: out.error });
+      res.json({ ok: true, object: helpers.toPlain(helpers.objectsOf(doc).get(req.params.oid)) });
+    }));
+
+    r.delete("/boards/:id/objects/:oid", withDoc((doc, req, res) => {
+      const n = helpers.deleteObjects(doc, [req.params.oid], { origin: restOrigin(req) });
+      if (!n) return res.status(404).json({ error: "object not found" });
+      res.json({ ok: true, deleted: n });
+    }));
+
+    r.post("/boards/:id/versions", withDoc(async (doc, req, res) => {
+      const v = await store.createVersion(req.params.id, doc, {
+        label: typeof req.body?.label === "string" ? req.body.label.slice(0, 80) : null,
+        userId: req.body?.userId || null,
+      });
+      emitToBoard(req.params.id, "board:event", { type: "versions" });
+      res.status(201).json({ version: v });
+    }));
+
+    r.post("/boards/:id/event", (req, res) => {
+      if (!isBoardId(req.params.id)) return res.status(404).end();
+      emitToBoard(req.params.id, "board:event", { ...(req.body || {}), type: String(req.body?.type || "refresh") });
+      res.json({ ok: true });
+    });
+
+    r.post("/boards/:id/refresh-roles", async (req, res) => {
+      if (!isBoardId(req.params.id)) return res.status(404).end();
+      toPeers("board:peer-refresh-roles", req.params.id);
+      await refreshRoles(req.params.id).catch(() => {});
+      res.json({ ok: true });
+    });
+
+    r.post("/boards/:id/closed", async (req, res) => {
+      const boardId = req.params.id;
+      emitToBoard(boardId, "board:kicked", { reason: "This board was deleted." });
+      nsp.in(room(boardId)).disconnectSockets(true);
+      toPeers("board:peer-closed", boardId);
+      const entry = docs.get(boardId);
+      docs.delete(boardId);
+      entry?.doc?.destroy();
+      res.json({ ok: true });
+    });
+
+    r.post("/ai/kick", (req, res) => {
+      worker?.kick();
+      res.json({ ok: true, worker: !!worker });
+    });
+
+    app.use("/internal", r);
+  }
+
+  log.log?.(`[board-sync] Mirro boards ready (namespace /boards${worker ? ", AI worker on" : ""})`);
+  return {
+    flush: () => store.flush(),
+    getDoc,
+    shutdown: async () => {
+      worker?.stop();
+      clearInterval(evictTimer);
+      await store.flush();
+    },
+  };
+}
+
+module.exports = { registerBoards };

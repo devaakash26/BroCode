@@ -13,6 +13,7 @@ import {
   Calendar 
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { problemPath } from '@/lib/seo';
 
 export default function ClientDashboardPage({ userStats, userName }) {
   // Calculate completion rate
@@ -95,7 +96,7 @@ export default function ClientDashboardPage({ userStats, userName }) {
                       >
                         <div className="flex-1 min-w-0">
                           <Link 
-                            href={`/problems/${submission.problemId}`} 
+                            href={problemPath({ id: submission.problemId, title: submission.problem.title })} 
                             prefetch={true} 
                             className="font-medium text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 text-sm"
                           >

@@ -1,0 +1,83 @@
+# codexec on a single Linux VM (e.g. Oracle Cloud Always Free, Ampere A1 ARM).
+# Postgres is external (Supabase); NATS, the API, the sandboxed worker and a
+# Caddy reverse proxy with automatic HTTPS run here.
+#
+#   cp env.example .env   # fill it in
+#   docker compose up -d
+#   docker compose logs -f api worker
+#
+# Only Caddy publishes ports (80/443). NATS and the API stay on the internal
+# Docker network.
+name: codexec
+
+services:
+  nats:
+    image: nats:2.10
+    command: ["-js"]
+    restart: unless-stopped
+
+  api:
+    image: codexec/codexec-api:${CODEXEC_IMAGE_TAG:-latest}
+    depends_on:
+      nats:
+        condition: service_started
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      NATS_URL: nats://nats:4222
+      RUST_LOG: info
+      API_BIND_ADDR: 0.0.0.0:8080
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?set ADMIN_API_TOKEN in .env}
+      RUN_MIGRATIONS_ON_STARTUP: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/languages"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  # Needs `privileged` so runc can create cgroups and namespaces for each
+  # submission's sandbox. This is why codexec needs a real VM, not a PaaS.
+  worker:
+    image: codexec/codexec-worker:${CODEXEC_IMAGE_TAG:-latest}
+    privileged: true
+    depends_on:
+      api:
+        condition: service_healthy # the API runs the DB migrations first
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      NATS_URL: nats://nats:4222
+      RUST_LOG: info
+      IMAGE_CACHE_ROOT: /var/lib/codexec/images
+      RUNC_ROOT: /run/codexec/runc
+      WORKSPACE_ROOT: /var/lib/codexec/workspaces
+      CGROUP_ROOT: /sys/fs/cgroup
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      # Leave headroom for the OS, Docker and the worker itself.
+      ENGINE_TOTAL_CPU_CORES: ${ENGINE_TOTAL_CPU_CORES:-3.0}
+      ENGINE_TOTAL_MEMORY_MB: ${ENGINE_TOTAL_MEMORY_MB:-8192}
+    volumes:
+      - codexec-image-cache:/var/lib/codexec/images
+      - codexec-workspaces:/var/lib/codexec/workspaces
+
+  caddy:
+    image: caddy:2
+    depends_on:
+      - api
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CODEXEC_DOMAIN: ${CODEXEC_DOMAIN:?set CODEXEC_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  codexec-image-cache:
+  codexec-workspaces:
+  caddy-data:
+  caddy-config:

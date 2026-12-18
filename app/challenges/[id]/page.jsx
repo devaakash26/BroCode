@@ -5,22 +5,16 @@ import Link from 'next/link';
 import { ArrowLeft, Calendar, Clock, Users, Trophy, Code, ArrowRight } from 'lucide-react';
 import { prisma } from '@/app/lib/db';
 import { formatDistanceToNow } from 'date-fns';
+import { privatePage } from '@/lib/seo';
 
 export async function generateMetadata({ params }) {
   const challenge = await prisma.challenge.findUnique({
     where: { id: params.id },
+    select: { title: true },
   });
-  
-  if (!challenge) {
-    return {
-      title: 'Challenge Not Found - BroCode',
-    };
-  }
-  
-  return {
-    title: `${challenge.title} - BroCode Challenge`,
-    description: `Participate in the ${challenge.title} challenge.`,
-  };
+  return challenge
+    ? privatePage(`${challenge.title} – Challenge`, `Participate in the ${challenge.title} challenge.`)
+    : privatePage('Challenge Not Found');
 }
 
 async function getChallenge(id, userId) {
