@@ -136,6 +136,25 @@ function WorkspaceMembers({ ws, onClose }) {
   );
 }
 
+function LiveRow({ people }) {
+  const names = people.map((p) => p.name).filter(Boolean);
+  return (
+    <div className="mt-3 flex items-center gap-2" title={names.join(', ')}>
+      <div className="flex -space-x-1.5">
+        {people.slice(0, 4).map((p) => (
+          <span key={p.id} className="w-5 h-5 rounded-full grid place-items-center text-[9px] font-bold text-white ring-2 ring-white dark:ring-gray-900" style={{ background: p.color || '#6366f1' }}>
+            {(p.name || '?').slice(0, 1).toUpperCase()}
+          </span>
+        ))}
+      </div>
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+        {people.length === 1 ? `${names[0] || '1 person'} is here` : `${people.length} people here now`}
+      </span>
+    </div>
+  );
+}
+
 export default function BoardsHome() {
   const router = useRouter();
   const { status } = useSession();
@@ -156,6 +175,30 @@ export default function BoardsHome() {
     if (status === 'unauthenticated') router.replace('/auth/signin?callbackUrl=/boards');
     if (status === 'authenticated') load();
   }, [status, load, router]);
+
+  // Live presence per board, refreshed while the tab is visible.
+  const [live, setLive] = useState({});
+  const boardIds = useMemo(() => (data?.boards || []).map((b) => b.id).slice(0, 60).join(','), [data]);
+  useEffect(() => {
+    if (!boardIds) return undefined;
+    let stop = false;
+    const tick = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await call(`/api/boards/presence?ids=${boardIds}`);
+        if (!stop) setLive(res.boards || {});
+      } catch {}
+    };
+    tick();
+    const t = setInterval(tick, 15000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      stop = true;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [boardIds]);
+  const liveCount = Object.keys(live).length;
 
   const boards = useMemo(() => {
     if (!data) return [];
@@ -192,7 +235,14 @@ export default function BoardsHome() {
     <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 min-h-screen">
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-gray-200 dark:border-white/[0.07]">
         <div>
-          <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">Mirro boards</p>
+          <p className="flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400">
+            Mirro boards
+            {liveCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> {liveCount} board{liveCount === 1 ? '' : 's'} live
+              </span>
+            )}
+          </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-gray-900 dark:text-white">Whiteboards for your team</h1>
           <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-gray-500 dark:text-gray-400">
             Retros, brainstorms and system design on one shared canvas. Edits sync live, work offline, and the AI facilitator can group notes, draw diagrams and write the summary.
@@ -264,6 +314,7 @@ export default function BoardsHome() {
                       <p className="mt-1 text-xs text-gray-500 truncate">
                         {b.workspaceName} · {b.objectCount} objects · {formatDistanceToNow(new Date(b.lastActiveAt), { addSuffix: true })}
                       </p>
+                      {live[b.id]?.length > 0 && <LiveRow people={live[b.id]} />}
                     </div>
                   </Link>
                   {b.role === 'OWNER' && (

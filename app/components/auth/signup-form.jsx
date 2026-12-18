@@ -6,6 +6,8 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { signIn } from 'next-auth/react';
 
+const safeCallback = (u) => (typeof u === 'string' && /^\/(?![\/\\])/.test(u) ? u : '/dashboard');
+
 export default function SignUpForm() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -13,6 +15,7 @@ export default function SignUpForm() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
+  const callbackUrl = () => safeCallback(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('callbackUrl'));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -52,7 +55,7 @@ export default function SignUpForm() {
         password,
       });
       
-      router.push('/dashboard');
+      router.push(callbackUrl());
     } catch (error) {
       toast.error(error.message || 'Something went wrong');
       console.error(error);
@@ -62,7 +65,7 @@ export default function SignUpForm() {
   };
 
   const handleGoogleSignIn = () => {
-    signIn('google', { callbackUrl: '/dashboard' });
+    signIn('google', { callbackUrl: callbackUrl() });
   };
 
   return (

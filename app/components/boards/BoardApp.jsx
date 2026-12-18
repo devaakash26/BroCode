@@ -79,18 +79,78 @@ function IconBtn({ active, disabled, onClick, label, children, className = '' })
   );
 }
 
+function LivePeople({ people, me, onJump }) {
+  const [open, setOpen] = useState(false);
+  if (!people.length) return null;
+  return (
+    <div className="relative mr-1">
+      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-1.5 rounded-lg px-1 py-0.5 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="People on this board" data-testid="presence">
+        <div className="flex -space-x-2">
+          {people.slice(0, 5).map((p) => (
+            <div
+              key={p.userId}
+              title={`${p.name}${p.userId === me?.id ? ' (you)' : ''}`}
+              className="w-7 h-7 rounded-full grid place-items-center text-[11px] font-bold text-white ring-2 ring-white dark:ring-gray-900"
+              style={{ background: p.color }}
+            >
+              {(p.name || '?').slice(0, 1).toUpperCase()}
+            </div>
+          ))}
+          {people.length > 5 && <div className="w-7 h-7 rounded-full grid place-items-center text-[10px] font-semibold bg-gray-200 text-gray-700 ring-2 ring-white">+{people.length - 5}</div>}
+        </div>
+        <span className="text-xs font-medium text-gray-600 dark:text-gray-300 tabular-nums">{people.length}</span>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-full mt-2 z-40 w-64 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-lg py-1.5">
+            <div className="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Live now · {people.length}
+            </div>
+            <ul className="max-h-72 overflow-y-auto">
+              {people.map((p) => (
+                <li key={p.userId} className="flex items-center gap-2.5 px-3 py-1.5">
+                  <span className="w-7 h-7 shrink-0 rounded-full grid place-items-center text-[11px] font-bold text-white" style={{ background: p.color }}>
+                    {(p.name || '?').slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm text-gray-900 dark:text-gray-100">{p.name}{p.userId === me?.id ? ' (you)' : ''}</div>
+                    <div className="text-[11px] text-gray-500">{String(p.role || '').toLowerCase()}</div>
+                  </div>
+                  {p.userId !== me?.id && (
+                    <button
+                      onClick={() => {
+                        onJump(p);
+                        setOpen(false);
+                      }}
+                      className="rounded-md px-2 py-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10"
+                    >
+                      Go to
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function StatusPill({ status }) {
   const map = {
     loading: ['bg-gray-100 text-gray-600', 'Loading…'],
     connecting: ['bg-amber-50 text-amber-700', 'Connecting…'],
     synced: ['bg-emerald-50 text-emerald-700', 'Live'],
     offline: ['bg-gray-100 text-gray-700', 'Offline: edits saved locally'],
+    degraded: ['bg-amber-50 text-amber-700', 'Sync server error, retrying (edits saved locally)'],
     error: ['bg-rose-50 text-rose-700', 'Error'],
   };
   const [cls, text] = map[status] || map.loading;
   return (
     <span data-testid="sync-status" data-status={status} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${cls}`}>
-      {status === 'synced' ? <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> : status === 'offline' ? <WifiOff className="w-3 h-3" /> : <Loader2 className="w-3 h-3 animate-spin" />}
+      {status === 'synced' ? <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> : status === 'offline' || status === 'degraded' ? <WifiOff className="w-3 h-3" /> : <Loader2 className="w-3 h-3 animate-spin" />}
       {text}
     </span>
   );
@@ -504,19 +564,17 @@ export default function BoardApp({ boardId }) {
         <div className="flex-1" />
 
         <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-white/95 dark:bg-gray-900/95 border border-gray-200 dark:border-gray-800 shadow-sm px-2 py-1.5">
-          <div className="flex -space-x-2 mr-1" data-testid="presence">
-            {uniquePeers.slice(0, 6).map((p) => (
-              <div
-                key={p.userId}
-                title={`${p.name}${p.userId === me?.id ? ' (you)' : ''} · ${String(p.role).toLowerCase()}`}
-                className="w-7 h-7 rounded-full grid place-items-center text-[11px] font-bold text-white ring-2 ring-white dark:ring-gray-900"
-                style={{ background: p.color }}
-              >
-                {(p.name || '?').slice(0, 1).toUpperCase()}
-              </div>
-            ))}
-            {uniquePeers.length > 6 && <div className="w-7 h-7 rounded-full grid place-items-center text-[10px] font-semibold bg-gray-200 text-gray-700 ring-2 ring-white">+{uniquePeers.length - 6}</div>}
-          </div>
+          <LivePeople
+            people={uniquePeers}
+            me={me}
+            onJump={(p) => {
+              // A person may have several tabs open: take their most recent cursor.
+              const tabs = new Set(peers.filter((x) => x.userId === p.userId).map((x) => x.peerId));
+              const c = [...sync.cursors.current.values()].filter((x) => tabs.has(x.peerId) && Number.isFinite(x.x)).sort((a, b) => b.at - a.at)[0];
+              if (c) canvasApi.current?.panTo(c.x, c.y);
+              else toast(`${p.name} hasn't moved their cursor yet`);
+            }}
+          />
           <IconBtn label="AI facilitator" active={panel === 'ai'} onClick={() => setPanel(panel === 'ai' ? null : 'ai')}>
             <Sparkles className="w-4 h-4" />
           </IconBtn>
@@ -691,7 +749,7 @@ export default function BoardApp({ boardId }) {
       {panel === 'history' && (
         <HistoryPanel api={api} boardId={boardId} editable={editable} onRestore={restoreVersion} onClose={() => setPanel(null)} refreshKey={versionsKey} />
       )}
-      {shareOpen && <ShareDialog api={api} boardId={boardId} role={role} me={me} onClose={() => { setShareOpen(false); loadMembers(); }} />}
+      {shareOpen && <ShareDialog api={api} boardId={boardId} role={role} me={me} live={uniquePeers} onClose={() => { setShareOpen(false); loadMembers(); }} />}
       {menu && <div className="fixed inset-0 z-10" onClick={() => setMenu(null)} />}
     </div>
   );

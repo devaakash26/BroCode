@@ -2,7 +2,7 @@ const express = require("express");
 const { Adapter: InMemoryAdapter } = require("socket.io-adapter");
 const Y = require("yjs");
 const { createDocHelpers } = require("../lib/boards/doc");
-const { verifyBoardToken, checkInternalSecret } = require("../lib/boards/token");
+const { verifyBoardToken, checkInternalSecret, hasSecret } = require("../lib/boards/token");
 const { resolveBoardAccess } = require("../lib/boards/access");
 const { canEdit, MAX_OBJECTS } = require("../lib/boards/model");
 const { createBoardStore } = require("./store");
@@ -202,7 +202,14 @@ function registerBoards(io, { prisma, app, log = console, aiWorker = process.env
   });
 
   // ── Sockets ──────────────────────────────────────────────────────────────────
+  if (!hasSecret()) {
+    log.error(
+      "[board-sync] NEXTAUTH_SECRET (or BOARD_TOKEN_SECRET) is not set on this server. Board tokens are signed by the Next.js app, so this server needs the same value or every browser will fail to connect.",
+    );
+  }
+
   nsp.use(async (socket, next) => {
+    if (!hasSecret()) return next(new Error("sync_misconfigured"));
     try {
       const tok = verifyBoardToken(socket.handshake.auth?.token);
       if (!tok) return next(new Error("unauthorized"));
@@ -312,6 +319,24 @@ function registerBoards(io, { prisma, app, log = console, aiWorker = process.env
       }
     };
     const restOrigin = (req) => ({ rest: true, userId: req.body?.userId || null });
+
+    r.get("/presence", async (req, res) => {
+      try {
+        const ids = String(req.query.ids || "").split(",").filter(isBoardId).slice(0, 100);
+        const out = {};
+        await Promise.all(
+          ids.map(async (id) => {
+            const seen = new Map();
+            for (const p of await peersOf(id)) if (!seen.has(p.userId)) seen.set(p.userId, { id: p.userId, name: p.name, image: p.image, color: p.color });
+            if (seen.size) out[id] = [...seen.values()];
+          }),
+        );
+        res.json({ boards: out });
+      } catch (err) {
+        log.error("[board-sync] presence error:", err.message);
+        res.status(500).json({ error: "sync server error" });
+      }
+    });
 
     r.get("/boards/:id/objects", withDoc((doc, req, res) => res.json({ objects: helpers.listObjects(doc) })));
 
