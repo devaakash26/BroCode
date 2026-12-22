@@ -1,148 +1,420 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { Sparkles, Shapes, FileText, ShieldAlert, Loader2, Undo2, Crosshair, X, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { useEffect, useState } from "react";
+import Glass from "./Glass";
+import {
+  AlertTriangle,
+  ArrowUp,
+  Check,
+  Crosshair,
+  FileText,
+  Group,
+  Loader2,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Undo2,
+  Workflow,
+  X,
+} from "lucide-react";
 
-const KIND_LABEL = {
-  cluster: 'Cluster notes',
-  diagram: 'Text → diagram',
-  summary: 'Board summary',
-  critique: 'Design critique',
+const KIND = {
+  diagram: { label: "Diagram", icon: Workflow },
+  cluster: { label: "Cluster notes", icon: Group },
+  summary: { label: "Summary", icon: FileText },
+  critique: { label: "Design review", icon: ShieldCheck },
 };
 
-const EXAMPLES = [
-  'Draw the architecture of a URL shortener',
-  'Design a realtime chat system',
-  'User signs up -> verifies email -> creates workspace -> invites team',
+const LEVELS = [
+  { id: "simple", label: "Simple", hint: "The core flow, up to 8 parts" },
+  {
+    id: "detailed",
+    label: "Detailed",
+    hint: "Grouped by layer, up to 18 parts",
+  },
+  {
+    id: "complex",
+    label: "Complex",
+    hint: "Full production design, up to 34 parts",
+  },
 ];
 
-export default function AiPanel({ jobs, selectedNotes, editable, canComment, onRun, onUndoJob, onFocus, onClose, me }) {
-  const [prompt, setPrompt] = useState('');
-  const busy = (kind) => jobs.some((j) => j.kind === kind && (j.status === 'QUEUED' || j.status === 'RUNNING') && j.userId === me?.id);
+const EXAMPLES = [
+  [
+    "Video streaming",
+    "Design a video streaming platform like YouTube: upload, transcoding, CDN delivery, recommendations and view counts",
+  ],
+  [
+    "Ride hailing",
+    "Design a ride hailing app like Uber: live driver location, matching, trips, pricing, payments and notifications",
+  ],
+  [
+    "Realtime chat",
+    "Design a realtime chat system with groups, presence, media uploads, message history and push notifications",
+  ],
+  [
+    "Order flow",
+    "User places order -> Check stock -> Charge card -> Reserve items -> Ship -> Send confirmation",
+  ],
+];
+
+const isActive = (j) => j.status === "QUEUED" || j.status === "RUNNING";
+
+function ago(date, now) {
+  const s = Math.max(0, Math.round((now - new Date(date).getTime()) / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+function ActionRow({ icon: Icon, title, text, busy, disabled, onClick }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled || busy}
+      onClick={onClick}
+      className="flex w-full items-center gap-4 rounded-2xl px-3.5 py-3 text-left transition-colors lg-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+    >
+      {busy ? (
+        <Loader2 className="h-5 w-5 shrink-0 animate-spin lg-ink" />
+      ) : (
+        <Icon className="h-5 w-5 shrink-0 lg-ink" strokeWidth={1.8} />
+      )}
+      <span className="min-w-0">
+        <span className="block text-sm font-medium lg-ink">{title}</span>
+        <span className="block text-xs lg-soft">{text}</span>
+      </span>
+    </button>
+  );
+}
+
+function Job({ job, now, editable, mine, onFocus, onUndoJob, onRetry }) {
+  const k = KIND[job.kind] || { label: job.kind, icon: Sparkles };
+  const active = isActive(job);
+  const failed = job.status === "FAILED";
+  const changed =
+    job.result?.changes?.created?.length > 0 ||
+    job.result?.changes?.moved?.length > 0;
+  const waiting =
+    job.status === "QUEUED" && now - new Date(job.createdAt).getTime() > 6000;
+  const small =
+    "inline-flex items-center gap-1.5 rounded-full border lg-bd px-3 py-1.5 text-xs font-medium lg-ink lg-hover";
+  return (
+    <li
+      data-testid={`ai-job-${job.status.toLowerCase()}`}
+      className={`rounded-2xl border p-4 ${active ? "lg-bd lg-fill" : failed ? "border-rose-200 dark:border-rose-500/30" : "lg-bd"}`}
+    >
+      <div className="flex items-center gap-2 text-sm">
+        {active ? (
+          <Loader2 className="h-4 w-4 animate-spin lg-ink" />
+        ) : failed ? (
+          <AlertTriangle className="h-4 w-4 text-rose-500" />
+        ) : (
+          <Check className="h-4 w-4 text-emerald-600" />
+        )}
+        <span className="font-medium lg-ink">{k.label}</span>
+        {job.undone && <span className="text-xs lg-soft">undone</span>}
+        <span className="ml-auto text-xs tabular-nums lg-soft">
+          {ago(job.createdAt, now)}
+          {active ? "" : " ago"}
+        </span>
+      </div>
+      {job.input?.prompt && (
+        <p className="mt-1 line-clamp-2 text-xs lg-ink">{job.input.prompt}</p>
+      )}
+      {active && (
+        <div
+          className="mt-2 h-1.5 overflow-hidden rounded-full lg-line"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={job.progress || 0}
+        >
+          <div
+            className="h-full rounded-full lg-on transition-all duration-700"
+            style={{ width: `${Math.max(6, job.progress || 0)}%` }}
+          />
+        </div>
+      )}
+      <p
+        className={`mt-1.5 text-xs ${failed ? "text-rose-600 dark:text-rose-400" : "lg-soft"}`}
+        aria-live={active ? "polite" : undefined}
+      >
+        {failed
+          ? job.error
+          : waiting
+            ? "Waiting for the AI server to start…"
+            : job.message}
+      </p>
+      {job.status === "DONE" && job.result?.engine === "heuristic" && (
+        <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+          The AI model was unavailable, so this uses a built-in template.
+        </p>
+      )}
+      {!active && (
+        <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
+          {changed && !job.undone && job.result?.focus && (
+            <button
+              type="button"
+              onClick={() => onFocus(job.result.focus)}
+              className={small}
+            >
+              <Crosshair className="h-3 w-3" /> Show
+            </button>
+          )}
+          {changed && editable && !job.undone && (
+            <button
+              type="button"
+              onClick={() => onUndoJob(job)}
+              className={small}
+            >
+              <Undo2 className="h-3 w-3" /> Undo for everyone
+            </button>
+          )}
+          {mine &&
+            editable &&
+            (failed || job.kind === "diagram") &&
+            job.input && (
+              <button
+                type="button"
+                onClick={() => onRetry(job)}
+                className={small}
+              >
+                <RotateCcw className="h-3 w-3" />{" "}
+                {failed ? "Try again" : "Run again"}
+              </button>
+            )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+export default function AiPanel({
+  jobs,
+  selectedNotes,
+  hasContent,
+  editable,
+  canComment,
+  onRun,
+  onUndoJob,
+  onFocus,
+  onClose,
+  me,
+}) {
+  const [prompt, setPrompt] = useState("");
+  const [level, setLevel] = useState("detailed");
+  const [useBoard, setUseBoard] = useState(false);
+  const [sending, setSending] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  const anyActive = jobs.some(isActive);
+
+  useEffect(() => {
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), anyActive ? 1000 : 30_000);
+    return () => clearInterval(t);
+  }, [anyActive, jobs.length]);
+
+  const busy = (kind) =>
+    sending === kind ||
+    jobs.some((j) => j.kind === kind && isActive(j) && j.userId === me?.id);
+  const run = async (kind, extra) => {
+    setSending(kind);
+    try {
+      return await onRun(kind, extra);
+    } finally {
+      setSending(null);
+    }
+  };
+  const canDraw = editable && prompt.trim().length > 2 && !busy("diagram");
+  const draw = async () => {
+    if (!canDraw) return;
+    // Keep the prompt if the request didn't go through.
+    if (
+      await run("diagram", {
+        prompt,
+        detail: level,
+        useBoard: useBoard && hasContent,
+      })
+    )
+      setPrompt("");
+  };
 
   return (
-    <aside className="absolute right-3 top-16 bottom-3 z-30 w-[340px] flex flex-col rounded-2xl border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur shadow-2xl overflow-hidden">
-      <header className="flex items-center gap-2 px-4 py-3 border-b border-gray-100 dark:border-gray-800">
-        <span className="grid place-items-center w-7 h-7 rounded-lg bg-indigo-600 text-white">
-          <Sparkles className="w-4 h-4" />
-        </span>
-        <div className="flex-1">
-          <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">AI facilitator</h2>
-          <p className="text-[11px] text-gray-500">Results land on the board for everyone, and can be undone</p>
-        </div>
-        <button onClick={onClose} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500" aria-label="Close AI panel">
-          <X className="w-4 h-4" />
+    <Glass
+      as="aside"
+      deep
+      className="lg-slide absolute right-4 top-[84px] bottom-4 z-30 flex w-[384px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[26px]"
+      aria-label="AI facilitator"
+    >
+      <header className="flex items-center gap-3 border-b lg-bd px-5 py-4">
+        <Sparkles className="h-5 w-5 lg-ink" />
+        <h2 className="flex-1 text-sm font-semibold lg-ink">AI facilitator</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          className="grid h-8 w-8 place-items-center rounded-full lg-hover lg-soft"
+          aria-label="Close AI panel"
+        >
+          <X className="h-4 w-4" />
         </button>
       </header>
 
-      <div className="p-4 space-y-4 overflow-y-auto flex-1">
-        <section className="rounded-xl border border-gray-200 dark:border-gray-800 p-3">
-          <div className="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200">
-            <Sparkles className="w-4 h-4 text-amber-500" /> Cluster sticky notes
+      <div className="lg-scroll flex-1 overflow-y-auto">
+        <section className="p-5">
+          <label htmlFor="ai-prompt" className="text-sm font-medium lg-ink">
+            What should I draw?
+          </label>
+          <div className="lg-field mt-3 rounded-2xl">
+            <textarea
+              id="ai-prompt"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  draw();
+                }
+              }}
+              rows={4}
+              maxLength={2000}
+              disabled={!editable}
+              placeholder="Describe a system or a flow: features, scale, constraints…"
+              className="block w-full resize-none bg-transparent px-4 pt-3.5 text-sm lg-ink outline-none"
+            />
+            <div className="flex items-center justify-between px-2.5 pb-2.5">
+              <label
+                className={`flex items-center gap-1.5 px-1 text-xs lg-soft ${hasContent ? "" : "opacity-40"}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={useBoard && hasContent}
+                  disabled={!hasContent}
+                  onChange={(e) => setUseBoard(e.target.checked)}
+                  className="accent-neutral-800"
+                />
+                Build on this board
+              </label>
+              <button
+                type="button"
+                onClick={draw}
+                disabled={!canDraw}
+                aria-label="Generate diagram"
+                className="inline-flex items-center gap-1.5 rounded-full lg-on px-4 py-2 text-sm font-medium disabled:opacity-40"
+              >
+                {busy("diagram") ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ArrowUp className="h-4 w-4" />
+                )}{" "}
+                Draw
+              </button>
+            </div>
           </div>
-          <p className="mt-1 text-xs text-gray-500">Groups the selected notes into labelled themes, each in its own frame.</p>
-          <button
-            disabled={!editable || selectedNotes.length < 2 || busy('cluster')}
-            onClick={() => onRun('cluster', { ids: selectedNotes })}
-            className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-sm font-medium py-2 disabled:opacity-40"
-          >
-            {busy('cluster') && <Loader2 className="w-4 h-4 animate-spin" />}
-            {selectedNotes.length >= 2 ? `Cluster ${selectedNotes.length} selected notes` : 'Select 2+ notes on the board'}
-          </button>
-        </section>
 
-        <section className="rounded-xl border border-gray-200 dark:border-gray-800 p-3">
-          <div className="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200">
-            <Shapes className="w-4 h-4 text-indigo-500" /> Text to diagram
-          </div>
-          <textarea
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            rows={3}
-            placeholder="Draw the architecture of a URL shortener"
-            className="mt-2 w-full resize-none rounded-lg border border-gray-200 dark:border-gray-700 bg-transparent px-2.5 py-2 text-sm text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-indigo-400/50"
-          />
-          <div className="flex flex-wrap gap-1 mt-1">
-            {EXAMPLES.map((ex) => (
-              <button key={ex} onClick={() => setPrompt(ex)} className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200">
-                {ex.length > 34 ? `${ex.slice(0, 32)}…` : ex}
+          <div
+            className="mt-4 grid grid-cols-3 gap-1 rounded-full lg-fill p-1"
+            role="radiogroup"
+            aria-label="Level of detail"
+          >
+            {LEVELS.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                role="radio"
+                aria-checked={level === l.id}
+                onClick={() => setLevel(l.id)}
+                className={`rounded-full py-2 text-xs font-medium ${level === l.id ? "lg-on" : "lg-soft lg-hover"}`}
+              >
+                {l.label}
               </button>
             ))}
           </div>
-          <button
-            disabled={!editable || !prompt.trim() || busy('diagram')}
-            onClick={() => onRun('diagram', { prompt })}
-            className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 text-white text-sm font-medium py-2 disabled:opacity-40"
-          >
-            {busy('diagram') && <Loader2 className="w-4 h-4 animate-spin" />} Generate diagram
-          </button>
+          <p className="mt-2.5 px-1 text-xs lg-soft">
+            {LEVELS.find((l) => l.id === level).hint}
+          </p>
+
+          {!prompt && editable && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {EXAMPLES.map(([name, text]) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => setPrompt(text)}
+                  className="rounded-full border lg-bd px-3 py-1.5 text-xs lg-ink lg-hover"
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          {!editable && (
+            <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
+              You have {canComment ? "comment" : "view"}-only access, so AI
+              can&apos;t draw for you here.
+            </p>
+          )}
         </section>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            disabled={!editable || busy('summary')}
-            onClick={() => onRun('summary')}
-            className="rounded-xl border border-gray-200 dark:border-gray-800 p-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/60 disabled:opacity-40"
-          >
-            <FileText className="w-4 h-4 text-emerald-500" />
-            <div className="mt-1 text-sm font-medium text-gray-800 dark:text-gray-200">Summarise</div>
-            <div className="text-[11px] text-gray-500">Summary + action items</div>
-          </button>
-          <button
-            disabled={!canComment || busy('critique')}
-            onClick={() => onRun('critique')}
-            className="rounded-xl border border-gray-200 dark:border-gray-800 p-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/60 disabled:opacity-40"
-          >
-            <ShieldAlert className="w-4 h-4 text-rose-500" />
-            <div className="mt-1 text-sm font-medium text-gray-800 dark:text-gray-200">Critique design</div>
-            <div className="text-[11px] text-gray-500">Leaves review comments</div>
-          </button>
-        </div>
-        {!editable && <p className="text-xs text-amber-600">You have {canComment ? 'comment' : 'view'}-only access, so AI edits are disabled.</p>}
+        <section className="border-t lg-bd p-3">
+          <ActionRow
+            icon={Group}
+            title="Cluster notes"
+            text={
+              selectedNotes.length >= 2
+                ? `Group the ${selectedNotes.length} selected notes by theme`
+                : "Select two or more notes first"
+            }
+            busy={busy("cluster")}
+            disabled={!editable || selectedNotes.length < 2}
+            onClick={() => run("cluster", { ids: selectedNotes })}
+          />
+          <ActionRow
+            icon={FileText}
+            title="Summarise board"
+            text="Key points and action items"
+            busy={busy("summary")}
+            disabled={!editable || !hasContent}
+            onClick={() => run("summary")}
+          />
+          <ActionRow
+            icon={ShieldCheck}
+            title="Review my design"
+            text="Leaves comments on weak spots"
+            busy={busy("critique")}
+            disabled={!canComment || !hasContent}
+            onClick={() => run("critique")}
+          />
+        </section>
 
-        <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">Activity</h3>
-          {!jobs.length && <p className="text-xs text-gray-500">No AI runs on this board yet.</p>}
-          <ul className="space-y-2">
+        <section className="border-t lg-bd p-5">
+          <h3 className="mb-2 text-sm font-medium lg-ink">Activity</h3>
+          {!jobs.length && (
+            <p className="text-xs lg-soft">
+              Nothing yet. Results appear on the board for everyone and can be
+              undone here.
+            </p>
+          )}
+          <ul className="space-y-3">
             {jobs.map((j) => (
-              <li key={j.id} data-testid={`ai-job-${j.status.toLowerCase()}`} className="rounded-xl border border-gray-200 dark:border-gray-800 p-3">
-                <div className="flex items-center gap-2 text-sm">
-                  {j.status === 'DONE' ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                  ) : j.status === 'FAILED' ? (
-                    <AlertTriangle className="w-4 h-4 text-rose-500" />
-                  ) : (
-                    <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
-                  )}
-                  <span className="font-medium text-gray-800 dark:text-gray-200">{KIND_LABEL[j.kind] || j.kind}</span>
-                  {j.result?.engine && <span className="ml-auto text-[10px] uppercase tracking-wide text-gray-400">{j.result.engine}</span>}
-                </div>
-                {(j.status === 'QUEUED' || j.status === 'RUNNING') && (
-                  <div className="mt-2 h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-                    <div className="h-full bg-indigo-600 transition-all duration-500" style={{ width: `${Math.max(5, j.progress || 0)}%` }} />
-                  </div>
-                )}
-                <p className="mt-1 text-xs text-gray-500">{j.status === 'FAILED' ? j.error : j.message}</p>
-                {j.status === 'DONE' && (j.result?.changes?.created?.length > 0 || j.result?.changes?.moved?.length > 0) && (
-                  <div className="mt-2 flex gap-2">
-                    {j.result?.focus && (
-                      <button onClick={() => onFocus(j.result.focus)} className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200">
-                        <Crosshair className="w-3 h-3" /> Show
-                      </button>
-                    )}
-                    {editable && !j.undone && (
-                      <button onClick={() => onUndoJob(j)} className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200">
-                        <Undo2 className="w-3 h-3" /> Undo for everyone
-                      </button>
-                    )}
-                    {j.undone && <span className="text-xs text-gray-400">Undone</span>}
-                  </div>
-                )}
-              </li>
+              <Job
+                key={j.id}
+                job={j}
+                now={now}
+                editable={editable}
+                mine={j.userId === me?.id}
+                onFocus={onFocus}
+                onUndoJob={onUndoJob}
+                onRetry={(job) => {
+                  const { x, y, ...input } = job.input;
+                  run(job.kind, input);
+                }}
+              />
             ))}
           </ul>
         </section>
       </div>
-    </aside>
+    </Glass>
   );
 }

@@ -242,7 +242,7 @@ export default function InviteUsersModal({ groupId, isOpen, onClose }) {
             <button
               onClick={handleSendInvitations}
               disabled={sending || selectedUsers.size === 0}
-              className="px-6 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 rounded-lg transition-colors flex items-center gap-2"
+              className="lq-btn rounded-full px-6 py-2 text-sm font-medium flex items-center gap-2"
             >
               {sending ? (
                 <>

@@ -337,10 +337,10 @@ function JoinPreviewScreen({ group, groupId }) {
             <button
               onClick={handleJoin}
               disabled={isFull || joining}
-              className={`w-full py-3.5 rounded-2xl text-sm font-bold transition-all shadow-sm ${
+              className={`w-full py-3.5 rounded-full text-sm font-bold ${
                 isFull
                   ? 'bg-gray-100 dark:bg-gray-800 text-gray-400 cursor-not-allowed'
-                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/20 shadow-lg active:scale-[0.98]'
+                  : 'lq-btn'
               }`}
             >
               {joining ? (
@@ -515,7 +515,7 @@ export default function GroupDetailPage({ params }) {
         </div>
         <h2 className="text-2xl font-bold mb-2 text-gray-900 dark:text-white">Group not found</h2>
         <p className="text-gray-500 dark:text-gray-400 mb-6 max-w-md">This group doesn't exist or you don't have permission.</p>
-        <Link href="/groups" className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-colors">Browse Groups</Link>
+        <Link href="/groups" className="lq-btn rounded-full px-5 py-2.5 font-medium">Browse Groups</Link>
       </div>
     );
   }
@@ -548,7 +548,7 @@ export default function GroupDetailPage({ params }) {
           {(isAdmin || isMember) && (
             <button
               onClick={() => setInviteModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-lg"
+              className="lq-btn rounded-full inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold"
             >
               <UserPlus className="h-3.5 w-3.5" />
               Invite Online
@@ -556,7 +556,7 @@ export default function GroupDetailPage({ params }) {
           )}
           {isMember && (
             <Link href={`/groups/${groupId}/settings`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-lg">
+              className="lq-btn rounded-full inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold">
               <Settings className="h-3.5 w-3.5" />Settings
             </Link>
           )}
@@ -602,7 +602,7 @@ export default function GroupDetailPage({ params }) {
             <Section icon={<Zap className="h-5 w-5 text-indigo-500" />} title="Active Challenges"
               action={isAdmin && (
                 <Link href={`/groups/${groupId}/create-challenge`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-sm">
+                  className="lq-btn rounded-full inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold">
                   <PlusCircle className="h-4 w-4" />New Challenge
                 </Link>
               )}>
@@ -612,7 +612,7 @@ export default function GroupDetailPage({ params }) {
                   {totalChallenges > activeChallenges.length && (
                     <div className="text-center pt-2">
                       <Link href={`/groups/${groupId}/challenges`}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors text-gray-700 dark:text-gray-300">
+                        className="lq-btn lq-soft rounded-full text-sm inline-flex items-center gap-2 px-4 py-2.5 font-medium">
                         <Calendar className="h-4 w-4" />
                         View All Challenges ({totalChallenges})
                         <ArrowUpRight className="h-4 w-4" />
@@ -626,7 +626,7 @@ export default function GroupDetailPage({ params }) {
                   action={
                     totalChallenges > 0 ? (
                       <Link href={`/groups/${groupId}/challenges`}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg border border-indigo-200 dark:border-indigo-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors">
+                        className="lq-btn lq-soft rounded-full text-sm inline-flex items-center gap-1.5 px-4 py-2 font-medium">
                         <Calendar className="h-4 w-4" />View Past Challenges
                       </Link>
                     ) : isAdmin ? (

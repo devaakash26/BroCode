@@ -263,7 +263,7 @@ export default function ProblemPicker({ open, onClose, onLoad, tabsFull }) {
                         type="button"
                         onClick={submit}
                         disabled={busy || nothing}
-                        className="mt-1 w-full h-10 rounded-lg inline-flex items-center justify-center gap-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+                        className="lq-btn rounded-full mt-1 w-full h-10 inline-flex items-center justify-center gap-2 text-sm font-medium disabled:opacity-50"
                       >
                         {busy && <Loader2 className="w-4 h-4 animate-spin" />}
                         Load “{selected.title}”

@@ -327,7 +327,7 @@ export default function StatementCard({ id, ymap, scale, isHost, onDelete }) {
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="ml-auto inline-flex items-center gap-1 h-6 px-2 rounded-md bg-indigo-600 text-white font-medium hover:bg-indigo-500"
+              className="lq-btn rounded-full ml-auto inline-flex items-center gap-1 h-6 px-2 font-medium"
             >
               <Check className="w-3 h-3" /> Done
             </button>

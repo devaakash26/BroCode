@@ -116,10 +116,10 @@ export default function PlaygroundAnnouncement({ disabled = false }) {
     return () => clearTimeout(timer.current);
   }, [pathname, disabled]);
 
-  // Navigating away (e.g. via the CTA) closes it.
+  // Navigating away (e.g. via the CTA, or into a board from an invite) closes it.
   useEffect(() => {
-    if (open && SKIP.some((re) => re.test(pathname))) setOpen(false);
-  }, [pathname, open]);
+    if (open && (disabled || SKIP.some((re) => re.test(pathname)))) setOpen(false);
+  }, [pathname, open, disabled]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -203,7 +203,7 @@ export default function PlaygroundAnnouncement({ disabled = false }) {
                 <Link
                   href="/playground"
                   onClick={() => setOpen(false)}
-                  className="group sm:ml-auto inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors"
+                  className="lq-btn rounded-full group sm:ml-auto inline-flex items-center justify-center gap-1.5 h-10 px-5 text-sm font-semibold"
                 >
                   Open Playground
                   <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />

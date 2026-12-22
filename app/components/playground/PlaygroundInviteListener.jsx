@@ -39,7 +39,7 @@ export default function PlaygroundInviteListener() {
                     toast.dismiss(t.id);
                     router.push(`/playground/${roomId}`);
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+                  className="lq-btn rounded-full px-3 py-1.5 text-xs font-semibold"
                 >
                   Join now
                 </button>

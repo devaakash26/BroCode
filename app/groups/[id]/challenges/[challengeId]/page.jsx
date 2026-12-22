@@ -310,7 +310,7 @@ export default function ChallengeDetailsPage({ params }) {
               <Countdown target={timing.entryDeadline} label="Entry closes in" />
               <div className="flex justify-center">
                 <button onClick={handleEnter} disabled={joining}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50 transition-colors shadow-sm">
+                  className="lq-btn rounded-full inline-flex items-center gap-2 px-6 py-3 text-sm font-medium disabled:opacity-50">
                   {joining ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                   Enter Challenge
                 </button>
@@ -322,7 +322,7 @@ export default function ChallengeDetailsPage({ params }) {
                 <>
                   <Countdown target={timing.entryDeadline} label="Entry closes in" />
                   <button onClick={handleEnter} disabled={joining}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50 transition-colors shadow-sm">
+                    className="lq-btn rounded-full inline-flex items-center gap-2 px-6 py-3 text-sm font-medium disabled:opacity-50">
                     {joining ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                     Enter Challenge
                   </button>

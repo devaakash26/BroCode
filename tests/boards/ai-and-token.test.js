@@ -6,6 +6,7 @@ process.env.BOARD_AI_LLM = "off"; // exercise the deterministic fallbacks
 process.env.BOARD_TOKEN_SECRET = "test-secret";
 
 const { PLANNERS, heuristicThemes, layoutGraph } = require("../../board-sync/ai");
+const { sanitizeFields } = require("../../lib/boards/model");
 const { signBoardToken, verifyBoardToken } = require("../../lib/boards/token");
 
 const noop = async () => {};
@@ -42,7 +43,7 @@ test("heuristic themes cover every note exactly once", () => {
 
 test("text to diagram makes shapes plus connectors that reference them", async () => {
   const plan = await PLANNERS.diagram([], { prompt: "draw the architecture of a URL shortener", x: 0, y: 0 }, noop, console);
-  const shapes = plan.create.filter((o) => o.type === "rect" || o.type === "ellipse");
+  const shapes = plan.create.filter((o) => ["rect", "ellipse", "cylinder", "diamond"].includes(o.type));
   const conns = plan.create.filter((o) => o.type === "connector");
   const ids = new Set(shapes.map((s) => s.id));
   assert.ok(shapes.length >= 6);
@@ -133,4 +134,59 @@ test("AI results are placed clear of existing content", async () => {
   const c = await PLANNERS.cluster([...notes, blocker], { ids: ["a", "b"] }, noop, console);
   const f = c.create[0];
   assert.ok(!(f.x < 500 && f.x + f.w > 300 && f.y < 150 && f.y + f.h > 50), "cluster frame doesn't cover the rect");
+});
+
+test("complex diagrams: groups are framed, frames hold only their members, nothing overlaps, long edges miss every shape", async () => {
+  for (const prompt of ["Design a video platform", "URL shortener", "e-commerce checkout"]) {
+    const plan = await PLANNERS.diagram([], { prompt, detail: "complex" }, noop, console);
+    const [outer, ...frames] = plan.create.filter((o) => o.type === "frame");
+    const shapes = plan.create.filter((o) => ["rect", "ellipse", "cylinder", "diamond"].includes(o.type));
+    assert.ok(frames.length >= 3, "tiers are framed");
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const inside = (f, o) => o.x >= f.x && o.y >= f.y && o.x + o.w <= f.x + f.w && o.y + o.h <= f.y + f.h;
+    for (const [i, a] of shapes.entries()) {
+      for (const b of shapes.slice(i + 1)) assert.ok(!hit(a, b), `${a.text} overlaps ${b.text}`);
+      assert.ok(inside(outer, a));
+      assert.equal(frames.filter((f) => hit(f, a)).length, 1, `${a.text} sits in exactly one tier`);
+      assert.ok(frames.some((f) => inside(f, a)));
+    }
+    for (const [i, a] of frames.entries()) for (const b of frames.slice(i + 1)) assert.ok(!hit(a, b), `${a.text} overlaps ${b.text}`);
+    const byId = new Map(shapes.map((s) => [s.id, s]));
+    for (const c of plan.create.filter((o) => o.type === "connector" && Number.isFinite(o.lane))) {
+      const A = byId.get(c.from), B = byId.get(c.to);
+      const y = A.y + c.lane;
+      const [x1, x2] = [A.x + A.w + c.bendA, B.x - c.bendB].sort((p, q) => p - q);
+      for (const s of shapes) assert.ok(!(y > s.y && y < s.y + s.h && x1 < s.x + s.w && x2 > s.x && s !== A && s !== B), `lane crosses ${s.text}`);
+    }
+  }
+});
+
+test("pen strokes: points are validated and rounded", () => {
+  const ok = sanitizeFields({ type: "pen", x: 1, y: 2, w: 10, h: 10, points: [0, 0.123456, 1.5, -1], stroke: 4, opacity: 0.5 }, { create: true });
+  assert.deepEqual(ok.fields.points, [0, 0.1235, 1, 0]);
+  for (const points of [undefined, [], [1], [0, "x"], [0, NaN], Array(5000).fill(0)]) assert.ok(sanitizeFields({ type: "pen", points }, { create: true }).error);
+});
+
+test("complex diagrams: no arrow, as actually drawn, runs through a shape it isn't attached to", async () => {
+  // render.js is an ES module without imports, so it can be loaded from its source.
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../app/components/boards/render.js"), "utf8");
+  const { connectorPath } = await import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`);
+  for (const prompt of ["Design a video platform", "URL shortener", "e-commerce checkout", "chat system"]) {
+    for (const detail of ["simple", "detailed", "complex"]) {
+      const { create } = await PLANNERS.diagram([], { prompt, detail }, noop, console);
+      const byId = new Map(create.map((o) => [o.id, o]));
+      const shapes = create.filter((o) => !["connector", "frame", "text"].includes(o.type));
+      for (const c of create.filter((o) => o.type === "connector")) {
+        const pts = connectorPath(c, byId);
+        for (let i = 1; i < pts.length; i++) {
+          const [x0, x1] = [pts[i - 1].x, pts[i].x].sort((a, b) => a - b);
+          const [y0, y1] = [pts[i - 1].y, pts[i].y].sort((a, b) => a - b);
+          for (const s of shapes) {
+            if (s.id === c.from || s.id === c.to) continue;
+            assert.ok(!(x0 < s.x + s.w - 1 && x1 > s.x + 1 && y0 < s.y + s.h - 1 && y1 > s.y + 1), `${prompt}/${detail}: ${byId.get(c.from).text} -> ${byId.get(c.to).text} crosses ${s.text}`);
+          }
+        }
+      }
+    }
+  }
 });

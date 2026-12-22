@@ -523,7 +523,7 @@ export default function NotificationsPage() {
                                 handleAccept(notification.id, notification.metadata);
                               }}
                               disabled={isProcessing}
-                              className="flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed rounded-lg shadow-sm hover:shadow-md transition-all duration-200 flex items-center justify-center gap-2"
+                              className="lq-btn rounded-full flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             >
                               {isProcessing ? (
                                 <>
@@ -543,7 +543,7 @@ export default function NotificationsPage() {
                                 handleDecline(notification.id);
                               }}
                               disabled={isProcessing}
-                              className="px-5 py-2.5 text-sm font-semibold text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg border border-gray-300 dark:border-gray-600 transition-all duration-200 flex items-center justify-center gap-2"
+                              className="lq-btn lq-soft rounded-full text-sm px-5 py-2.5 font-semibold flex items-center justify-center gap-2"
                             >
                               {isProcessing ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />

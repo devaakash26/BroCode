@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { prog, easeOut, fmt, useClock, Waveform } from './replay';
 import { PenTool, Code2, Play, Pause, MessageSquare, Mic, Timer, Check, Loader2 } from 'lucide-react';
 
 /*
@@ -66,38 +67,6 @@ const TYPE_FROM = 6900;
 const TYPE_TO = 13900;
 const TOTAL_CHARS = CODE.reduce((s, l) => s + l.reduce((a, [, x]) => a + x.length, 0) + 1, 0);
 
-const clamp = (v) => Math.min(1, Math.max(0, v));
-const prog = (t, a, b) => clamp((t - a) / (b - a));
-const easeOut = (x) => 1 - Math.pow(1 - x, 3);
-const fmt = (ms) => {
-  const s = Math.floor(ms / 1000);
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-};
-
-function useClock(playing) {
-  const [t, setT] = useState(0);
-  const tRef = useRef(0);
-  useEffect(() => {
-    if (!playing) return undefined;
-    let raf;
-    let last = performance.now();
-    const tick = (now) => {
-      // Cap the step so returning to a background tab doesn't skip a chapter.
-      tRef.current = (tRef.current + Math.min(now - last, 64)) % DURATION;
-      last = now;
-      setT(tRef.current);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing]);
-  const seek = (v) => {
-    tRef.current = Math.max(0, Math.min(DURATION - 1, v));
-    setT(tRef.current);
-  };
-  return [t, seek];
-}
-
 function Avatar({ who, speaking, size = 20 }) {
   const p = PEOPLE[who];
   return (
@@ -116,17 +85,6 @@ function Avatar({ who, speaking, size = 20 }) {
       >
         {p.short}
       </span>
-    </span>
-  );
-}
-
-function Waveform({ t, color, active }) {
-  return (
-    <span className="inline-flex items-center gap-[2px] h-3" aria-hidden>
-      {[0, 1, 2, 3, 4].map((i) => {
-        const h = active ? 3 + Math.abs(Math.sin(t / 140 + i * 1.7) * Math.cos(t / 330 + i)) * 9 : 2;
-        return <span key={i} className="w-[2px] rounded-full transition-[height] duration-75" style={{ height: h, background: color }} />;
-      })}
     </span>
   );
 }
@@ -407,7 +365,7 @@ export default function SessionReplay() {
   const rootRef = useRef(null);
   const [userPlaying, setUserPlaying] = useState(true);
   const [inView, setInView] = useState(false);
-  const [t, seek] = useClock(userPlaying && inView);
+  const [t, seek] = useClock(userPlaying && inView, DURATION);
 
   // Reduced motion: hold on a finished frame until someone presses play.
   useEffect(() => {

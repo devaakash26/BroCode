@@ -429,7 +429,7 @@ export default function TestPage({ params }) {
   /* ─── Render: Loading ─── */
   if (loading || authStatus === 'loading') {
     return (
-      <div className="flex items-center justify-center h-screen bg-zinc-950">
+      <div className="flex items-center justify-center h-screen bg-zinc-950 lq-on-dark">
         <div className="w-6 h-6 border-2 border-zinc-600 border-t-zinc-300 rounded-full animate-spin" />
       </div>
     );
@@ -438,7 +438,7 @@ export default function TestPage({ params }) {
   /* ─── Render: Disqualified ─── */
   if (disqualified) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-zinc-950 text-white px-4">
+      <div className="flex flex-col items-center justify-center h-screen bg-zinc-950 lq-on-dark text-white px-4">
         <div className="w-16 h-16 rounded-full bg-rose-500/10 flex items-center justify-center mb-6">
           <AlertTriangle className="w-8 h-8 text-rose-500" />
         </div>
@@ -460,7 +460,7 @@ export default function TestPage({ params }) {
   /* ─── Render: Gate screen (user must click to enter fullscreen) ─── */
   if (showGate) {
     return (
-      <div ref={containerRef} className="flex flex-col items-center justify-center h-screen bg-zinc-950 text-white px-4">
+      <div ref={containerRef} className="flex flex-col items-center justify-center h-screen bg-zinc-950 lq-on-dark text-white px-4">
         <div className="max-w-md w-full text-center space-y-6">
           <div className="w-16 h-16 rounded-full bg-indigo-500/10 flex items-center justify-center mx-auto">
             <Shield className="w-8 h-8 text-indigo-400" />
@@ -486,7 +486,7 @@ export default function TestPage({ params }) {
             </div>
           </div>
           <button onClick={handleStartTest}
-            className="w-full py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm font-semibold text-white transition-colors shadow-lg shadow-indigo-500/20">
+            className="lq-btn rounded-full w-full py-3 text-sm font-semibold">
             Enter Fullscreen & Start Test
           </button>
           <button onClick={handleExit}
@@ -500,7 +500,7 @@ export default function TestPage({ params }) {
 
   /* ─── Render: Test Environment ─── */
   return (
-    <div ref={containerRef} className="flex flex-col h-screen bg-zinc-950 text-zinc-100 select-none"
+    <div ref={containerRef} className="flex flex-col h-screen bg-zinc-950 lq-on-dark text-zinc-100 select-none"
       style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
 
       {/* ━━━ Header bar ━━━ */}
@@ -545,7 +545,7 @@ export default function TestPage({ params }) {
               </button>
               <button
                 onClick={handleComplete}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded transition-colors"
+                className="lq-btn rounded-full inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium"
                 title="Finish and exit your participation"
               >
                 <Clock className="w-3 h-3" />
@@ -558,7 +558,7 @@ export default function TestPage({ params }) {
           {!isAdmin && timeLeft && (
             <button
               onClick={handleComplete}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded transition-colors"
+              className="lq-btn rounded-full inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium"
               title="Finish and exit challenge"
             >
               <Clock className="w-3 h-3" />
@@ -820,7 +820,7 @@ export default function TestPage({ params }) {
                     maxLength={500}
                   />
                   <button type="submit"
-                    className="p-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 transition-colors"
+                    className="lq-btn rounded-full p-2 disabled:opacity-40"
                     disabled={!msgInput.trim()}>
                     <Send className="w-3.5 h-3.5" />
                   </button>
@@ -854,7 +854,7 @@ export default function TestPage({ params }) {
                 setShowWarningModal(false);
                 if (!disqualified) enterFullscreen();
               }}
-              className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm font-medium text-white transition-colors">
+              className="lq-btn rounded-full w-full py-2.5 text-sm font-medium">
               {warnings >= 3 ? 'OK' : 'Return to Fullscreen'}
             </button>
           </div>
@@ -886,7 +886,7 @@ export default function TestPage({ params }) {
             </div>
             <button
               onClick={handleBackToGroup}
-              className="w-full py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm font-semibold text-white transition-colors shadow-lg">
+              className="lq-btn rounded-full w-full py-3 text-sm font-semibold">
               Back to Group
             </button>
           </div>

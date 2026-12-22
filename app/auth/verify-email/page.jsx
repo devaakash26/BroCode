@@ -120,13 +120,13 @@ export default function VerifyEmailPage() {
             <div className="flex flex-col gap-2 md:flex-row md:gap-4 justify-center">
               <button
                 onClick={handleGoDashboard}
-                className="inline-block rounded-md bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                className="lq-btn rounded-full inline-block px-3.5 py-2.5 text-sm font-semibold"
               >
                 Go to Dashboard
               </button>
               <Link
                 href="/auth/signin"
-                className="inline-block rounded-md bg-white border border-gray-300 px-3.5 py-2.5 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-300"
+                className="lq-btn lq-soft rounded-full text-sm inline-block px-3.5 py-2.5 font-semibold"
               >
                 Sign In
               </Link>
@@ -154,14 +154,14 @@ export default function VerifyEmailPage() {
             <div className="flex flex-col space-y-3">
               <button
                 onClick={handleResendVerification}
-                className="inline-block rounded-md bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                className="lq-btn rounded-full inline-block px-3.5 py-2.5 text-sm font-semibold"
               >
                 Request New Verification Email
               </button>
               
               <Link
                 href="/auth/signin"
-                className="inline-block rounded-md bg-white border border-gray-300 px-3.5 py-2.5 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-300"
+                className="lq-btn lq-soft rounded-full text-sm inline-block px-3.5 py-2.5 font-semibold"
               >
                 Back to Sign In
               </Link>

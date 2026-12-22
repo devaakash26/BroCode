@@ -220,7 +220,7 @@ export default async function LeaderboardPage({ searchParams }) {
             </select>
             <button
               type="submit"
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg font-medium transition-colors"
+              className="lq-btn rounded-full px-4 py-2 text-sm font-medium"
             >
               Apply
             </button>

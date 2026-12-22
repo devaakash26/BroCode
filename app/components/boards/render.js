@@ -1,8 +1,8 @@
-// Canvas renderer for Mirro boards, shared by the live canvas and the exporters.
+// Canvas renderer for BroCode boards, shared by the live canvas and the exporters.
 // All drawing happens in world coordinates (the caller sets the transform).
 
 export const FONT = 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
-const SEL = '#6366f1';
+const SEL = '#ea580c'; // warm, so it stands out from the slate and white shapes
 
 export const isShape = (o) => o.type !== 'connector';
 
@@ -20,6 +20,7 @@ function edgePoint(box, toward) {
   const ry = Math.max(1, box.h / 2);
   let t;
   if (box.type === 'ellipse') t = 1 / Math.sqrt((dx / rx) ** 2 + (dy / ry) ** 2);
+  else if (box.type === 'diamond') t = 1 / (Math.abs(dx) / rx + Math.abs(dy) / ry);
   else t = Math.min(dx ? rx / Math.abs(dx) : Infinity, dy ? ry / Math.abs(dy) : Infinity);
   return { x: c.x + dx * t, y: c.y + dy * t };
 }
@@ -31,11 +32,13 @@ function sidePoint(box, side, t = 0.5) {
     const py = y + h * t;
     let dx = w / 2;
     if (box.type === 'ellipse') dx *= Math.sqrt(Math.max(0, 1 - ((py - y - h / 2) / (h / 2)) ** 2));
+    else if (box.type === 'diamond') dx *= 1 - Math.abs(2 * t - 1);
     return { x: x + w / 2 + (side === 'right' ? dx : -dx), y: py };
   }
   const px = x + w * t;
   let dy = h / 2;
   if (box.type === 'ellipse') dy *= Math.sqrt(Math.max(0, 1 - ((px - x - w / 2) / (w / 2)) ** 2));
+  else if (box.type === 'diamond') dy *= 1 - Math.abs(2 * t - 1);
   return { x: px, y: y + h / 2 + (side === 'bottom' ? dy : -dy) };
 }
 
@@ -56,7 +59,9 @@ function elbowPath(o, A, B) {
   }
   const gapX = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w));
   const gapY = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h));
-  if (gapX >= gapY && gapX > 0) {
+  // A bend hint means the layout reserved the gap between the columns for this
+  // edge; going out of the top or bottom could cut through other shapes.
+  if (gapX > 0 && (gapX >= gapY || Number.isFinite(o.bendA))) {
     const right = B.x >= A.x + A.w;
     const a = sidePoint(A, right ? 'right' : 'left', fa);
     const b = sidePoint(B, right ? 'left' : 'right', ta);
@@ -157,6 +162,95 @@ export function distToSegment(p, a, b) {
   let t = len ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / len : 0;
   t = Math.max(0, Math.min(1, t));
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+// ── Pen strokes ──────────────────────────────────────────────────────────────
+
+const penCache = new WeakMap();
+
+/** World-space points of a pen stroke (cached per object identity). */
+export function penPoints(o) {
+  let pts = penCache.get(o);
+  if (!pts) {
+    pts = [];
+    const p = o.points || [];
+    for (let i = 0; i + 1 < p.length; i += 2) pts.push({ x: o.x + p[i] * o.w, y: o.y + p[i + 1] * o.h });
+    penCache.set(o, pts);
+  }
+  return pts;
+}
+
+export const distToPen = (p, o) => {
+  const pts = penPoints(o);
+  return pts.length === 1 ? Math.hypot(p.x - pts[0].x, p.y - pts[0].y) : distToPath(p, pts);
+};
+
+export function drawStroke(ctx, pts, { color, width, opacity = 1 }) {
+  if (!pts.length) return;
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (pts.length === 1) {
+    ctx.arc(pts[0].x, pts[0].y, width / 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Quadratic curves through the midpoints round off the sampled corners.
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function strokeSvgPath(pts) {
+  const n = (v) => Math.round(v * 100) / 100;
+  // A zero-length line with round caps renders as a dot.
+  if (pts.length === 1) return `M${n(pts[0].x)} ${n(pts[0].y)}h0`;
+  let d = `M${n(pts[0].x)} ${n(pts[0].y)}`;
+  for (let i = 1; i < pts.length - 1; i++) d += `Q${n(pts[i].x)} ${n(pts[i].y)} ${n((pts[i].x + pts[i + 1].x) / 2)} ${n((pts[i].y + pts[i + 1].y) / 2)}`;
+  const l = pts[pts.length - 1];
+  return `${d}L${n(l.x)} ${n(l.y)}`;
+}
+
+// ── Shapes ───────────────────────────────────────────────────────────────────
+
+const SHAPES = new Set(['rect', 'ellipse', 'diamond', 'cylinder']);
+const capOf = (o) => Math.min(16, o.h * 0.16); // half height of a cylinder's lid
+
+/** Space between a shape's box and its text. */
+export function textPad(o) {
+  if (o.type === 'text') return 0;
+  if (o.type === 'sticky') return 14;
+  if (o.type === 'ellipse') return Math.min(o.w, o.h) * 0.16 + 6;
+  if (o.type === 'diamond') return Math.min(o.w, o.h) * 0.22 + 4;
+  if (o.type === 'cylinder') return capOf(o) + 8;
+  return 12;
+}
+
+const borderCache = new Map();
+/** Border that belongs to the fill: a darker shade of it, or slate for white and greys. */
+function borderFor(fill) {
+  const key = fill || '#ffffff';
+  let out = borderCache.get(key);
+  if (!out) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(key.slice(i, i + 2), 16));
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    if (!(max - min > 12)) out = '#334155';
+    else {
+      // Keep the hue, raise its saturation and drop the lightness.
+      const f = (c) => Math.round(45 + ((c - min) / (max - min)) * 125);
+      out = `rgb(${f(r)},${f(g)},${f(b)})`;
+    }
+    borderCache.set(key, out);
+  }
+  return out;
 }
 
 // ── Text layout (cached: wrapping 2,000 stickies every frame would be too slow) ──
@@ -301,22 +395,47 @@ export function drawObject(ctx, o, env) {
       }
       break;
     }
+    case 'pen':
+      drawStroke(ctx, penPoints(o), { color: o.color || '#111827', width: o.stroke || 4, opacity: o.opacity || 1 });
+      break;
     case 'rect':
-    case 'ellipse': {
+    case 'ellipse':
+    case 'diamond':
+    case 'cylinder': {
       ctx.fillStyle = o.color || '#ffffff';
       if (o.type === 'rect') roundRect(ctx, o.x, o.y, o.w, o.h, 8);
+      else if (o.type === 'diamond') {
+        ctx.beginPath();
+        ctx.moveTo(o.x + o.w / 2, o.y);
+        ctx.lineTo(o.x + o.w, o.y + o.h / 2);
+        ctx.lineTo(o.x + o.w / 2, o.y + o.h);
+        ctx.lineTo(o.x, o.y + o.h / 2);
+        ctx.closePath();
+      } else if (o.type === 'cylinder') {
+        const c = capOf(o);
+        ctx.beginPath();
+        ctx.ellipse(o.x + o.w / 2, o.y + c, o.w / 2, c, 0, Math.PI, 0);
+        ctx.lineTo(o.x + o.w, o.y + o.h - c);
+        ctx.ellipse(o.x + o.w / 2, o.y + o.h - c, o.w / 2, c, 0, 0, Math.PI);
+        ctx.closePath();
+      }
       else {
         ctx.beginPath();
         ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.max(1, o.w / 2), Math.max(1, o.h / 2), 0, 0, Math.PI * 2);
       }
       ctx.fill();
       ctx.lineWidth = Math.max(2, 1 / z);
-      ctx.strokeStyle = '#334155';
+      ctx.strokeStyle = borderFor(o.color);
       ctx.stroke();
+      if (o.type === 'cylinder') {
+        ctx.beginPath();
+        ctx.ellipse(o.x + o.w / 2, o.y + capOf(o), o.w / 2, capOf(o), 0, 0, Math.PI);
+        ctx.stroke();
+      }
       if (!hideText && o.text) {
-        const pad = o.type === 'ellipse' ? Math.min(o.w, o.h) * 0.16 + 6 : 12;
+        const pad = textPad(o);
         const { lines, fs } = layoutText(ctx, o, { maxFs: 18, pad, fit: true });
-        drawLines(ctx, lines, fs, o.x + pad, o.y + pad, o.w - pad * 2, o.h - pad * 2, { z });
+        drawLines(ctx, lines, fs, o.x + pad, o.y + pad + (o.type === 'cylinder' ? capOf(o) / 2 : 0), o.w - pad * 2, o.h - pad * 2, { z });
       }
       break;
     }
@@ -350,7 +469,9 @@ export function drawObject(ctx, o, env) {
         ctx.arcTo(p.x, p.y, q.x, q.y, rad);
       }
       ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      if (o.dash) ctx.setLineDash([8, 6]);
       ctx.stroke();
+      ctx.setLineDash([]);
       arrowHead(ctx, pts[pts.length - 2], pts[pts.length - 1], Math.max(12, 8 / z));
       if (o.ends === 'both') arrowHead(ctx, pts[1], pts[0], Math.max(12, 8 / z));
       if (o.text && !hideText) {
@@ -387,7 +508,7 @@ export function drawGrid(ctx, view) {
   let step = 24;
   while (step * z < 14) step *= 4;
   const r = Math.max(0.8, Math.min(1.6, z));
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = '#cfcfcc';
   const x0 = Math.floor(-ox / z / step) * step;
   const y0 = Math.floor(-oy / z / step) * step;
   for (let x = x0; x * z + ox < width; x += step) {
@@ -455,16 +576,25 @@ export function boardToSVG(list) {
         const { lines, fs } = layoutText(ctx, o, { maxFs: Math.max(12, Math.min(28, o.w / 8)), pad: 14, fit: true });
         text(lines, fs, o.x + 14, o.y + 14, o.w - 28, o.h - 28);
       }
-    } else if (o.type === 'rect' || o.type === 'ellipse') {
+    } else if (o.type === 'pen') {
+      parts.push(`<path d="${strokeSvgPath(penPoints(o))}" fill="none" stroke="${o.color || '#111827'}" stroke-width="${o.stroke || 4}" stroke-opacity="${o.opacity || 1}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    } else if (SHAPES.has(o.type)) {
+      const paint = `fill="${o.color || '#fff'}" stroke="${borderFor(o.color)}" stroke-width="2"`;
+      const cap = capOf(o);
+      const lid = `${o.w / 2} ${cap} 0 0`;
       parts.push(
         o.type === 'rect'
-          ? `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="8" fill="${o.color || '#fff'}" stroke="#334155" stroke-width="2"/>`
-          : `<ellipse cx="${o.x + o.w / 2}" cy="${o.y + o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" fill="${o.color || '#fff'}" stroke="#334155" stroke-width="2"/>`,
+          ? `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="8" ${paint}/>`
+          : o.type === 'diamond'
+          ? `<path d="M${o.x + o.w / 2} ${o.y}L${o.x + o.w} ${o.y + o.h / 2}L${o.x + o.w / 2} ${o.y + o.h}L${o.x} ${o.y + o.h / 2}Z" ${paint}/>`
+          : o.type === 'cylinder'
+          ? `<path d="M${o.x} ${o.y + cap}A${lid} 1 ${o.x + o.w} ${o.y + cap}V${o.y + o.h - cap}A${lid} 1 ${o.x} ${o.y + o.h - cap}ZM${o.x} ${o.y + cap}A${lid} 0 ${o.x + o.w} ${o.y + cap}" ${paint}/>`
+          : `<ellipse cx="${o.x + o.w / 2}" cy="${o.y + o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" ${paint}/>`,
       );
       if (o.text) {
-        const pad2 = o.type === 'ellipse' ? Math.min(o.w, o.h) * 0.16 + 6 : 12;
+        const pad2 = textPad(o);
         const { lines, fs } = layoutText(ctx, o, { maxFs: 18, pad: pad2, fit: true });
-        text(lines, fs, o.x + pad2, o.y + pad2, o.w - pad2 * 2, o.h - pad2 * 2);
+        text(lines, fs, o.x + pad2, o.y + pad2 + (o.type === 'cylinder' ? cap / 2 : 0), o.w - pad2 * 2, o.h - pad2 * 2);
       }
     } else if (o.type === 'text') {
       const fs = o.fontSize || 20;
@@ -473,7 +603,7 @@ export function boardToSVG(list) {
     } else if (o.type === 'connector') {
       const pts = connectorPath(o, byId);
       const color = o.color || '#475569';
-      parts.push(`<polyline points="${pts.map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"${o.ends === 'both' ? ' marker-start="url(#arrow)"' : ''}/>`);
+      parts.push(`<polyline points="${pts.map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2"${o.dash ? ' stroke-dasharray="8 6"' : ''} stroke-linejoin="round" marker-end="url(#arrow)"${o.ends === 'both' ? ' marker-start="url(#arrow)"' : ''}/>`);
       if (o.text) {
         const label = o.text.split('\n')[0].slice(0, 60);
         const { x: mx, y: my } = labelPoint(pts);

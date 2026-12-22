@@ -113,7 +113,7 @@ export default function SignInForm() {
         </div>
         <button
           type="submit"
-          className="w-full h-11 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 active:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="lq-btn rounded-full w-full h-11 px-4 py-2.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
           disabled={isLoading}
         >
           {isLoading ? 'Signing in...' : 'Sign in'}
@@ -134,7 +134,7 @@ export default function SignInForm() {
       <button
         type="button"
         onClick={handleGoogleSignIn}
-        className="flex w-full h-11 items-center justify-center gap-3 rounded-lg border border-input bg-background px-4 py-2.5 text-sm font-medium hover:bg-accent hover:text-accent-foreground transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="lq-btn lq-soft rounded-full text-sm flex w-full h-11 items-center justify-center gap-3 px-4 py-2.5 font-medium"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"

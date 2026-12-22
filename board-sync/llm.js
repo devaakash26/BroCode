@@ -2,8 +2,12 @@
 const GROQ_BASE_URL = process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1";
 const GROQ_MODEL = process.env.BOARD_AI_GROQ_MODEL || process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 const GEMINI_BASE_URL = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta";
-const GEMINI_MODEL = process.env.BOARD_AI_GEMINI_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash";
+// The backup when Groq is over its limit. Flash-Lite, because the free plan
+// gives it far more requests a day than the full Flash models.
+const GEMINI_MODEL = process.env.BOARD_AI_GEMINI_MODEL || process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
+const GROQ_LARGE_MODEL = process.env.BOARD_AI_GROQ_LARGE_MODEL || "openai/gpt-oss-120b";
 const TIMEOUT_MS = 30_000;
+const LARGE_TIMEOUT_MS = 60_000;
 
 function parseJsonLoose(text) {
   if (!text) return null;
@@ -22,9 +26,9 @@ function parseJsonLoose(text) {
   }
 }
 
-async function post(url, body, headers) {
+async function post(url, body, headers, timeout = TIMEOUT_MS) {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const t = setTimeout(() => ctrl.abort(), timeout);
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -39,13 +43,15 @@ async function post(url, body, headers) {
   }
 }
 
-async function groq(system, user) {
+async function groq(system, user, { large = false, model = GROQ_MODEL } = {}) {
   const data = await post(
     `${GROQ_BASE_URL}/chat/completions`,
     {
-      model: GROQ_MODEL,
+      model,
       temperature: 0.2,
-      max_tokens: 4096,
+      max_tokens: large ? 6500 : 4096,
+      // Reasoning counts towards max_tokens and can crowd out the answer.
+      ...(/gpt-oss/.test(model) ? { reasoning_effort: "low" } : {}),
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: system },
@@ -53,11 +59,12 @@ async function groq(system, user) {
       ],
     },
     { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+    large ? LARGE_TIMEOUT_MS : TIMEOUT_MS,
   );
   return parseJsonLoose(data?.choices?.[0]?.message?.content);
 }
 
-async function gemini(system, user) {
+async function gemini(system, user, { large = false } = {}) {
   const data = await post(
     `${GEMINI_BASE_URL}/models/${GEMINI_MODEL}:generateContent`,
     {
@@ -66,6 +73,7 @@ async function gemini(system, user) {
       generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
     },
     { "x-goog-api-key": process.env.GEMINI_API_KEY },
+    large ? LARGE_TIMEOUT_MS : TIMEOUT_MS,
   );
   return parseJsonLoose((data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join(""));
 }
@@ -73,12 +81,15 @@ async function gemini(system, user) {
 const llmConfigured = () =>
   process.env.BOARD_AI_LLM !== "off" && !!(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
 
-/** Returns { json, engine } or null. */
-async function llmJson(system, user, log = console) {
+/** Returns { json, engine } or null. `large` is for long, structured answers. */
+async function llmJson(system, user, log = console, { large = false } = {}) {
   if (!llmConfigured()) return null;
   const providers = [];
-  if (process.env.GROQ_API_KEY) providers.push(["groq", groq]);
-  if (process.env.GEMINI_API_KEY) providers.push(["gemini", gemini]);
+  if (process.env.GROQ_API_KEY) {
+    if (large && GROQ_LARGE_MODEL !== GROQ_MODEL) providers.push(["groq", (s, u) => groq(s, u, { large, model: GROQ_LARGE_MODEL })]);
+    providers.push(["groq", (s, u) => groq(s, u, { large })]);
+  }
+  if (process.env.GEMINI_API_KEY) providers.push(["gemini", (s, u) => gemini(s, u, { large })]);
   for (const [name, fn] of providers) {
     try {
       const json = await fn(system, user);

@@ -11,6 +11,7 @@ import { usePathname } from 'next/navigation';
 import { ProblemDrawerProvider } from './context/ProblemDrawerContext';
 import ProblemListDrawer from './components/problems/ProblemListDrawer';
 import PlaygroundInviteListener from './components/playground/PlaygroundInviteListener';
+import BoardInviteListener from './components/boards/BoardInviteListener';
 import PlaygroundAnnouncement from './components/PlaygroundAnnouncement';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -242,7 +243,7 @@ export default function ClientLayout({ children }) {
               role="dialog"
               aria-modal="true"
               aria-label="Navigation"
-              className={`absolute inset-y-0 left-0 shadow-2xl transition-transform duration-200 ease-out ${drawerOpen ? 'translate-x-0' : '-translate-x-full'}`}
+              className={`absolute inset-y-0 left-0 transition-transform duration-200 ease-out ${drawerOpen ? 'translate-x-0' : '-translate-x-full'}`}
             >
               <SidebarNavigation forceOpen className="h-screen" />
             </div>
@@ -251,6 +252,7 @@ export default function ClientLayout({ children }) {
         <ProblemListDrawer />
         <PlaygroundAnnouncement disabled={!!maintenanceInfo || isBoardRoom} />
         <PlaygroundInviteListener />
+        <BoardInviteListener />
         {/* Maintenance overlay — shown when emergency maintenance activates while user is browsing */}
         {maintenanceInfo && <MaintenanceOverlay info={maintenanceInfo} />}
       </div>

@@ -306,7 +306,7 @@ export default function Navbar({ isMobile, onOpenSidebar }) {
             <div className="mt-3 space-y-1 px-2">
               <NavLink
                 href="/auth/signin"
-                className="flex justify-center w-full px-4 py-2 text-base font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md"
+                className="lq-btn rounded-full flex justify-center w-full px-4 py-2 text-base font-medium"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Sign in

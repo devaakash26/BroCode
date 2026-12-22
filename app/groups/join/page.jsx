@@ -119,7 +119,7 @@ export default function JoinGroupPage() {
             <button
               type="submit"
               disabled={isJoining}
-              className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+              className="lq-btn rounded-full w-full py-2 px-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
             >
               {isJoining ? (
                 <>

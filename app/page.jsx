@@ -39,10 +39,10 @@ export default async function HomePage() {
                     Forge your path in the world of code. Master your craft through dedicated practice and collaborative challenges.
                   </p>
                   <div className="mt-10 max-w-sm mx-auto lg:mx-0 sm:flex sm:justify-center lg:justify-start gap-4">
-                    <Button asChild size="lg" className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-lg transform hover:-translate-y-1 transition-all duration-300">
+                    <Button asChild size="lg" className="lq-btn rounded-full w-full sm:w-auto font-bold transform hover:-translate-y-1">
                       <Link href="/problems">Start Solving</Link>
                     </Button>
-                    <Button asChild variant="outline" size="lg" className="w-full sm:w-auto mt-4 sm:mt-0 border-indigo-500 text-indigo-500 dark:text-indigo-400 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 font-bold transition-colors duration-300">
+                    <Button asChild variant="outline" size="lg" className="w-full sm:w-auto mt-4 sm:mt-0 font-semibold">
                       <Link href="/groups">Explore Groups</Link>
                     </Button>
                   </div>

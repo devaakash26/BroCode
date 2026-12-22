@@ -13,6 +13,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import usePlaygroundRoom from './usePlaygroundRoom';
 import useVoice from './useVoice';
+import { RemoteAudio, playRing, unlockRemoteAudio } from './callAudio';
 import Whiteboard from './Whiteboard';
 import CompilerPanel from './CompilerPanel';
 import PlaygroundChat from './PlaygroundChat';
@@ -32,18 +33,6 @@ function SessionTimer({ since }) {
       {formatElapsed(now - since)}
     </span>
   );
-}
-
-function RemoteAudio({ stream, onBlocked }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!ref.current) return;
-    ref.current.srcObject = stream;
-    // Browsers (Safari especially) can refuse to start audio without a tap.
-    // Report it instead of failing silently, so we can ask for one.
-    ref.current.play().catch((err) => err?.name === 'NotAllowedError' && onBlocked?.());
-  }, [stream, onBlocked]);
-  return <audio ref={ref} autoPlay playsInline data-pg-remote-audio="" />;
 }
 
 function Avatar({ userId, name, size = 32, className = '' }) {
@@ -209,29 +198,6 @@ function PeopleMenu({ people, hostId, max, isHost, meId, onMute, connState }) {
       </AnimatePresence>
     </div>
   );
-}
-
-/** Short two-tone ring, built with WebAudio so there is no asset to load. */
-function playRing() {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const t0 = ctx.currentTime;
-    [[0, 660], [0.18, 880], [0.75, 660], [0.93, 880]].forEach(([d, f]) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sine';
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0 + d);
-      g.gain.exponentialRampToValueAtTime(0.12, t0 + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.3);
-      o.connect(g).connect(ctx.destination);
-      o.start(t0 + d);
-      o.stop(t0 + d + 0.32);
-    });
-    setTimeout(() => ctx.close().catch(() => {}), 1600);
-  } catch {
-    // No audio (autoplay blocked, old browser) — the popup still shows.
-  }
 }
 
 /** Blocking prompt shown when someone joins the call and you aren't in it. */
@@ -451,7 +417,7 @@ function StateScreen({ icon, title, subtitle, children }) {
 }
 
 const PRIMARY_BTN =
-  'inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 transition-colors';
+  'lq-btn rounded-full inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-sm font-medium';
 const GHOST_BTN =
   'inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-md text-sm font-medium text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/[0.05] transition-colors disabled:opacity-50';
 const GROUP = 'flex items-center gap-0.5 p-0.5 rounded-md border border-gray-200 dark:border-white/10';
@@ -483,7 +449,7 @@ export default function PlaygroundRoom({ roomId }) {
   const [audioBlocked, setAudioBlocked] = useState(false);
   const onAudioBlocked = useCallback(() => setAudioBlocked(true), []);
   const unlockAudio = useCallback(() => {
-    document.querySelectorAll('audio[data-pg-remote-audio]').forEach((a) => a.play().catch(() => {}));
+    unlockRemoteAudio();
     setAudioBlocked(false);
   }, []);
 
@@ -794,7 +760,7 @@ export default function PlaygroundRoom({ roomId }) {
         <button
           type="button"
           onClick={unlockAudio}
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[65] inline-flex items-center gap-2 h-11 px-5 rounded-full text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-2xl shadow-indigo-900/40"
+          className="lq-btn rounded-full fixed bottom-6 left-1/2 -translate-x-1/2 z-[65] inline-flex items-center gap-2 h-11 px-5 text-sm font-semibold"
         >
           <Headphones className="w-4 h-4" /> Tap to turn on call sound
         </button>

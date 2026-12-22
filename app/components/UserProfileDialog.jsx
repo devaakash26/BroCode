@@ -312,10 +312,10 @@ export default function UserProfileDialog({ userId, isOpen, onClose }) {
                 </div>
                 
                 {/* Footer with just the close button */}
-                <div className="bg-gray-900 px-6 py-3 flex justify-end items-center border-t border-gray-700">
+                <div className="lq-on-dark bg-gray-900 px-6 py-3 flex justify-end items-center border-t border-gray-700">
                   <button
                     onClick={onClose}
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 focus:ring-offset-gray-900"
+                    className="lq-btn rounded-full px-4 py-2 text-sm font-medium"
                   >
                     Close
                   </button>

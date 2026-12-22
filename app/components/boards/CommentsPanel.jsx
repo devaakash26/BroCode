@@ -3,13 +3,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { MessageSquare, X, Check, RotateCcw, Trash2, Crosshair, Send, AtSign } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import Glass from './Glass';
 
 function Body({ text, names }) {
   if (!names.length) return <>{text}</>;
   const re = new RegExp(`(@(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`, 'g');
   return text.split(re).map((part, i) =>
     re.test(part) ? (
-      <span key={i} className="font-medium text-indigo-600 dark:text-indigo-400">{part}</span>
+      <span key={i} className="font-medium lg-ink">{part}</span>
     ) : (
       <span key={i}>{part}</span>
     ),
@@ -59,18 +60,18 @@ function Composer({ members, me, placeholder, onSend, autoFocus }) {
   return (
     <div className="relative">
       {options.length > 0 && (
-        <ul className="absolute bottom-full mb-1 left-0 right-0 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg z-10 overflow-hidden">
+        <ul className="absolute bottom-full mb-2 left-0 right-0 rounded-2xl border lg-bd p-1 bg-white dark:bg-neutral-900 shadow-lg z-10 overflow-hidden">
           {options.map((m) => (
             <li key={m.id}>
-              <button onMouseDown={(e) => e.preventDefault()} onClick={() => pick(m)} className="w-full text-left px-3 py-1.5 text-sm hover:bg-indigo-50 dark:hover:bg-gray-800 flex items-center gap-2">
-                <AtSign className="w-3 h-3 text-gray-400" /> {m.name}
-                <span className="ml-auto text-[10px] uppercase text-gray-400">{m.role?.toLowerCase()}</span>
+              <button onMouseDown={(e) => e.preventDefault()} onClick={() => pick(m)} className="w-full text-left rounded-xl px-3 py-2 text-sm lg-hover flex items-center gap-2">
+                <AtSign className="w-3 h-3 lg-soft" /> {m.name}
+                <span className="ml-auto text-[10px] uppercase lg-soft">{m.role?.toLowerCase()}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      <div className="flex items-end gap-2 rounded-lg border border-gray-200 dark:border-gray-700 px-2 py-1.5 focus-within:ring-2 focus-within:ring-indigo-400/40">
+      <div className="flex items-end gap-2 rounded-[22px] lg-field py-1.5 pl-4 pr-1.5">
         <textarea
           ref={ref}
           value={text}
@@ -85,9 +86,9 @@ function Composer({ members, me, placeholder, onSend, autoFocus }) {
             }
             if (e.key === 'Escape') setQuery(null);
           }}
-          className="flex-1 resize-none bg-transparent text-sm outline-none text-gray-900 dark:text-gray-100 max-h-28"
+          className="flex-1 resize-none bg-transparent py-1.5 text-sm outline-none lg-ink max-h-28"
         />
-        <button onClick={send} disabled={!text.trim()} className="p-1.5 rounded-md bg-indigo-600 text-white disabled:opacity-30" aria-label="Send comment">
+        <button onClick={send} disabled={!text.trim()} className="grid h-8 w-8 place-items-center rounded-full lg-on disabled:opacity-30" aria-label="Send comment">
           <Send className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -126,17 +127,17 @@ export default function CommentsPanel({ comments, members, me, role, focusObject
   };
 
   return (
-    <aside className="absolute right-3 top-16 bottom-3 z-30 w-[360px] flex flex-col rounded-2xl border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur shadow-2xl overflow-hidden">
-      <header className="flex items-center gap-2 px-4 py-3 border-b border-gray-100 dark:border-gray-800">
-        <MessageSquare className="w-4 h-4 text-amber-500" />
-        <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100 flex-1">Comments</h2>
-        <button onClick={onClose} className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500" aria-label="Close comments">
+    <Glass as="aside" deep className="lg-slide absolute right-4 top-[84px] bottom-4 z-30 flex w-[384px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[26px]" aria-label="Comments">
+      <header className="flex items-center gap-3 border-b lg-bd px-5 py-4">
+        <MessageSquare className="w-5 h-5" />
+        <h2 className="text-sm font-semibold lg-ink flex-1">Comments</h2>
+        <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full lg-hover lg-soft" aria-label="Close comments">
           <X className="w-4 h-4" />
         </button>
       </header>
-      <div className="flex items-center gap-1 px-3 py-2 border-b border-gray-100 dark:border-gray-800 text-xs">
+      <div className="flex items-center gap-1.5 px-5 py-3 border-b lg-bd text-xs">
         {['open', 'resolved', 'all'].map((f) => (
-          <button key={f} onClick={() => setFilter(f)} className={`px-2.5 py-1 rounded-full capitalize ${filter === f ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
+          <button key={f} onClick={() => setFilter(f)} className={`px-3 py-1.5 rounded-full capitalize ${filter === f ? 'lg-on' : 'lg-soft lg-hover'}`}>
             {f}
           </button>
         ))}
@@ -147,38 +148,38 @@ export default function CommentsPanel({ comments, members, me, role, focusObject
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+      <div className="lg-scroll flex-1 overflow-y-auto p-5 space-y-4">
         {!threads.length && (
-          <p className="text-xs text-gray-500 text-center py-6">
+          <p className="text-xs lg-soft text-center py-6">
             {focusObjectId ? 'No comments on this object yet.' : 'No comments yet. Select an object and start a thread.'}
           </p>
         )}
         {threads.map((t) => (
-          <article key={t.id} className={`rounded-xl border p-3 ${highlightId === t.id ? 'border-indigo-400 ring-2 ring-indigo-400/30' : 'border-gray-200 dark:border-gray-800'} ${t.resolved ? 'opacity-70' : ''}`}>
+          <article key={t.id} className={`rounded-2xl border p-4 lg-fill ${highlightId === t.id ? 'lg-bd lg-ring' : 'lg-bd'} ${t.resolved ? 'opacity-70' : ''}`}>
             {t.objectId && (
-              <button onClick={() => onFocusObject(t.objectId)} className="mb-1.5 inline-flex items-center gap-1 text-[11px] text-gray-500 hover:text-indigo-600">
+              <button onClick={() => onFocusObject(t.objectId)} className="mb-1.5 inline-flex items-center gap-1 text-[11px] lg-soft lg-hover-ink">
                 <Crosshair className="w-3 h-3" /> {objectLabel(t.objectId)}
               </button>
             )}
             {[t, ...t.replies].map((c) => (
               <div key={c.id} className="group mb-2 last:mb-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{c.author?.name || 'Someone'}</span>
-                  <span className="text-[10px] text-gray-400">{formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}</span>
+                  <span className="text-xs font-semibold lg-ink">{c.author?.name || 'Someone'}</span>
+                  <span className="text-[10px] lg-soft">{formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}</span>
                   {(c.authorId === me?.id || role === 'OWNER') && (
-                    <button onClick={() => remove(c.id)} className="ml-auto opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-500" aria-label="Delete comment">
+                    <button onClick={() => remove(c.id)} className="ml-auto opacity-0 group-hover:opacity-100 lg-soft hover:text-rose-500" aria-label="Delete comment">
                       <Trash2 className="w-3 h-3" />
                     </button>
                   )}
                 </div>
-                <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words">
+                <p className="text-sm lg-ink whitespace-pre-wrap break-words">
                   <Body text={c.body} names={names} />
                 </p>
               </div>
             ))}
             <div className="flex items-center gap-2 mt-2">
               {(isEditor || t.authorId === me?.id) && (
-                <button onClick={() => patch(t.id, { resolved: !t.resolved })} className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                <button onClick={() => patch(t.id, { resolved: !t.resolved })} className="inline-flex items-center gap-1 text-[11px] px-3 py-1.5 rounded-full lg-fill lg-hover lg-soft">
                   {t.resolved ? <RotateCcw className="w-3 h-3" /> : <Check className="w-3 h-3" />} {t.resolved ? 'Reopen' : 'Resolve'}
                 </button>
               )}
@@ -193,15 +194,15 @@ export default function CommentsPanel({ comments, members, me, role, focusObject
       </div>
 
       {canComment ? (
-        <div className="p-3 border-t border-gray-100 dark:border-gray-800">
-          <p className="text-[11px] text-gray-500 mb-1.5">
+        <div className="p-5 border-t lg-bd">
+          <p className="text-[11px] lg-soft mb-2.5">
             {focusObjectId ? `New thread on “${objectLabel(focusObjectId)}”` : 'New board comment (select an object to pin it)'}
           </p>
           <Composer members={members} me={me} placeholder="Comment… use @ to mention" onSend={(p) => post({ ...p, objectId: focusObjectId || undefined })} autoFocus={!!focusObjectId} />
         </div>
       ) : (
-        <p className="p-3 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-500">Viewers can read comments but not write them.</p>
+        <p className="p-5 border-t lg-bd text-xs lg-soft">Viewers can read comments but not write them.</p>
       )}
-    </aside>
+    </Glass>
   );
 }
