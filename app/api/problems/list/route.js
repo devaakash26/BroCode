@@ -12,13 +12,17 @@ async function getProblems(userId) {
       id: true,
       title: true,
       difficulty: true,
-      submissions: {
-        where: {
-          userId,
-          status: 'ACCEPTED',
+      // Signed out: skip this. Prisma ignores an undefined userId, so the filter
+      // would match anyone's accepted submission.
+      ...(userId && {
+        submissions: {
+          where: {
+            userId,
+            status: 'ACCEPTED',
+          },
+          take: 1,
         },
-        take: 1,
-      },
+      }),
     },
     orderBy: {
       createdAt: 'desc',
@@ -27,7 +31,7 @@ async function getProblems(userId) {
 
   return problems.map(problem => ({
     ...problem,
-    solved: problem.submissions.length > 0,
+    solved: (problem.submissions?.length ?? 0) > 0,
     submissions: undefined,
   }));
 }

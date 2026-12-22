@@ -4,8 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { signIn } from 'next-auth/react';
-
-const safeCallback = (u) => (typeof u === 'string' && /^\/(?![\/\\])/.test(u) ? u : '/dashboard');
+import { safeCallback } from '@/lib/safe-callback';
 
 export default function SignUpForm() {
   const [name, setName] = useState('');

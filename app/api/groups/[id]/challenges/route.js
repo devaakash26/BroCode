@@ -380,6 +380,36 @@ export async function POST(request, { params }) {
   }
 }
 
+// Add the caller's own participation to a challenge list. Kept out of the cached
+// list, which is shared between users.
+async function withUserParticipation(listData, userId) {
+  const challengeIds = listData.challenges.map((c) => c.id);
+  const userParticipation =
+    challengeIds.length > 0
+      ? await prisma.challengeParticipant.findMany({
+          where: { userId, challengeId: { in: challengeIds } },
+          select: {
+            challengeId: true,
+            status: true,
+            score: true,
+            problemsSolved: true,
+          },
+        })
+      : [];
+
+  const participationMap = new Map(
+    userParticipation.map((p) => [p.challengeId, p]),
+  );
+
+  return {
+    ...listData,
+    challenges: listData.challenges.map((c) => ({
+      ...c,
+      userParticipant: participationMap.get(c.id) || null,
+    })),
+  };
+}
+
 // Get challenges for a group
 export async function GET(request, { params }) {
   try {
@@ -395,19 +425,6 @@ export async function GET(request, { params }) {
     const page = parseInt(searchParams.get("page") || "1", 10);
     const skip = (page - 1) * limit;
     const status = searchParams.get("status"); // 'active', 'upcoming', 'past'
-
-    // Check cache first (only for page 1 with no filters)
-    const cacheKey = `challenges-${groupId}-${status || "all"}-${page}-${limit}`;
-    if (page === 1 && limit <= 20 && !status) {
-      try {
-        const cached = await redisHelpers.cache.get(cacheKey);
-        if (cached) {
-          return NextResponse.json(cached);
-        }
-      } catch (e) {
-        console.warn("[Challenges] Cache get error:", e.message);
-      }
-    }
 
     // Parallel authorization checks
     const [group, userGroup] = await Promise.all([
@@ -437,6 +454,24 @@ export async function GET(request, { params }) {
       return NextResponse.json(
         { message: "You are not a member of this group" },
         { status: 403 },
+      );
+    }
+
+    // Cached list (only for page 1 with no filters). Read it only after the
+    // membership check above: the entry is shared by everyone with the same view.
+    // Admins get their own entry because their list includes hidden challenges.
+    const cacheKey = `challenges-${groupId}-${isAdmin ? "admin" : "member"}-${status || "all"}-${page}-${limit}`;
+    let cachedList = null;
+    if (page === 1 && limit <= 20 && !status) {
+      try {
+        cachedList = await redisHelpers.cache.get(cacheKey);
+      } catch (e) {
+        console.warn("[Challenges] Cache get error:", e.message);
+      }
+    }
+    if (cachedList) {
+      return NextResponse.json(
+        await withUserParticipation(cachedList, session.user.id),
       );
     }
 
@@ -498,35 +533,11 @@ export async function GET(request, { params }) {
       prisma.challenge.count({ where }),
     ]);
 
-    // Fetch user participation status separately (more efficient than nested query)
-    const challengeIds = challenges.map((c) => c.id);
-    const userParticipation =
-      challengeIds.length > 0
-        ? await prisma.challengeParticipant.findMany({
-            where: {
-              userId: session.user.id,
-              challengeId: { in: challengeIds },
-            },
-            select: {
-              challengeId: true,
-              status: true,
-              score: true,
-              problemsSolved: true,
-            },
-          })
-        : [];
-
-    // Map participation to challenges
-    const participationMap = new Map(
-      userParticipation.map((p) => [p.challengeId, p]),
-    );
-
-    const responseData = {
+    const listData = {
       challenges: challenges.map((c) => ({
         ...c,
         participantCount: c._count.ChallengeParticipant,
         problemCount: c._count.problems,
-        userParticipant: participationMap.get(c.id) || null,
         _count: undefined, // Remove _count from response
       })),
       pagination: {
@@ -540,13 +551,15 @@ export async function GET(request, { params }) {
     // Cache the result (30 second TTL)
     if (page === 1 && limit <= 20 && !status) {
       try {
-        await redisHelpers.cache.set(cacheKey, responseData, 30);
+        await redisHelpers.cache.set(cacheKey, listData, 30);
       } catch (e) {
         console.warn("[Challenges] Cache set error:", e.message);
       }
     }
 
-    return NextResponse.json(responseData);
+    return NextResponse.json(
+      await withUserParticipation(listData, session.user.id),
+    );
   } catch (error) {
     console.error("Error fetching challenges:", error);
     return NextResponse.json(

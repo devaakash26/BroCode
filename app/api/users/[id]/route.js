@@ -9,7 +9,10 @@ export async function GET(request, { params }) {
   try {
     // Signed-in only: this lists the user's recent activity and groups.
     const session = await getServerSession(authOptions);
-    if (!session) {
+    // Check the id itself: Prisma ignores undefined filters, so without it the
+    // group filter below would match every group.
+    const viewerId = session?.user?.id;
+    if (!viewerId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -37,6 +40,15 @@ export async function GET(request, { params }) {
           },
         },
         userGroups: {
+          // Private and unlisted groups are only shown to people who are in them.
+          where: {
+            group: {
+              OR: [
+                { visibility: 'PUBLIC' },
+                { members: { some: { userId: viewerId } } },
+              ],
+            },
+          },
           include: {
             group: {
               include: {
@@ -93,7 +105,7 @@ export async function GET(request, { params }) {
       id: userGroup.group.id,
       name: userGroup.group.name,
       memberCount: userGroup.group._count?.members || 0,
-      isPublic: true // Assuming all groups are public, adjust as needed
+      isPublic: userGroup.group.visibility === 'PUBLIC'
     }));
 
     // Format response data
