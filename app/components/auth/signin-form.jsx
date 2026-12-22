@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { signIn } from 'next-auth/react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 
@@ -12,7 +12,6 @@ export default function SignInForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = safeCallback(searchParams.get('callbackUrl'));
 
@@ -45,8 +44,9 @@ export default function SignInForm() {
         toast.error('Invalid credentials');
       } else {
         toast.success('Signed in successfully');
-        router.refresh();
-        router.push(callbackUrl);
+        // Full page load, not router.push: the router may have prefetched this page
+        // while signed out, and would replay that redirect back to sign-in.
+        window.location.assign(callbackUrl);
       }
     } catch (error) {
       toast.error('Something went wrong');

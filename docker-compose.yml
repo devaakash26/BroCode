@@ -53,7 +53,7 @@ services:
       API_BIND_ADDR: 0.0.0.0:8080
       # Guards every /admin/* route. Required - no default in the binary.
       # Picked up from the repo-root .env by compose, or from your shell.
-      ADMIN_API_TOKEN: cxk_4a7cc5e4ad744951b25f7cf911ae6ac4
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?set ADMIN_API_TOKEN in .env}
       RUN_MIGRATIONS_ON_STARTUP: "true"
     healthcheck:
       # /languages is the cheapest public route that actually round-trips

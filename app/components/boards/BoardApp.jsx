@@ -14,6 +14,7 @@ import { createDocHelpers } from '@/lib/boards/doc';
 import { canEdit as roleCanEdit, canComment as roleCanComment, STICKY_COLORS } from '@/lib/boards/model';
 import { TEMPLATES, templateList } from '@/lib/boards/templates';
 import useBoardSync, { LOCAL, MyAiEdit, b64 } from './useBoardSync';
+import useVoiceNotes from './useVoiceNotes';
 import { createObjectStore } from './objectStore';
 import { contentBounds } from './render';
 import BoardCanvas from './BoardCanvas';
@@ -138,6 +139,11 @@ function LivePeople({ people, me, onJump }) {
   );
 }
 
+// Grid offsets nearest-first; on ties prefer right, then down (reading order).
+const SPOTS = [];
+for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) SPOTS.push([dx, dy]);
+SPOTS.sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || (a[1] < 0) - (b[1] < 0) || (a[0] < 0) - (b[0] < 0) || a[1] - b[1] || a[0] - b[0]);
+
 function StatusPill({ status }) {
   const map = {
     loading: ['bg-gray-100 text-gray-600', 'Loading…'],
@@ -154,47 +160,6 @@ function StatusPill({ status }) {
       {text}
     </span>
   );
-}
-
-/** Voice → sticky notes via the browser's speech recognition. */
-function useVoiceNotes(onPhrase) {
-  const [listening, setListening] = useState(false);
-  const rec = useRef(null);
-  const cb = useRef(onPhrase);
-  cb.current = onPhrase;
-  const toggle = useCallback(() => {
-    if (listening) {
-      rec.current?.stop();
-      return;
-    }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      toast.error('Voice input needs Chrome, Edge or Safari.');
-      return;
-    }
-    const r = new SR();
-    r.continuous = true;
-    r.interimResults = false;
-    r.lang = navigator.language || 'en-US';
-    r.onresult = (e) => {
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) {
-          const text = e.results[i][0].transcript.trim();
-          if (text) cb.current(text.charAt(0).toUpperCase() + text.slice(1));
-        }
-      }
-    };
-    r.onend = () => setListening(false);
-    r.onerror = (e) => {
-      if (e.error !== 'no-speech' && e.error !== 'aborted') toast.error(`Voice input: ${e.error}`);
-    };
-    rec.current = r;
-    r.start();
-    setListening(true);
-    toast('Listening: each sentence becomes a sticky note', { icon: '🎙️' });
-  }, [listening]);
-  useEffect(() => () => rec.current?.stop(), []);
-  return { listening, toggle };
 }
 
 export default function BoardApp({ boardId }) {
@@ -399,17 +364,23 @@ export default function BoardApp({ boardId }) {
     }
   };
 
-  const addSticky = (text) => {
+  const freeSpot = () => {
     const c = canvasApi.current?.center() || { x: 0, y: 0 };
-    const n = store.size % 12;
-    const res = helpers.createObjects(
-      doc,
-      [{ type: 'sticky', x: Math.round(c.x - 100 + (n % 4) * 30), y: Math.round(c.y - 100 + Math.floor(n / 4) * 30), text, color: stickyColor }],
-      { origin: LOCAL, createdBy: me?.id },
-    );
+    const S = 220;
+    const boxes = store.list().filter((o) => o.type !== 'connector' && o.type !== 'frame');
+    const taken = (x, y) => boxes.some((o) => x < o.x + o.w + 10 && x + 200 + 10 > o.x && y < o.y + o.h + 10 && y + 200 + 10 > o.y);
+    const x0 = Math.round(c.x - 100);
+    const y0 = Math.round(c.y - 100);
+    for (const [dx, dy] of SPOTS) if (!taken(x0 + dx * S, y0 + dy * S)) return { x: x0 + dx * S, y: y0 + dy * S };
+    return { x: x0, y: y0 };
+  };
+
+  const addSticky = (text) => {
+    const p = freeSpot();
+    const res = helpers.createObjects(doc, [{ type: 'sticky', x: p.x, y: p.y, text, color: stickyColor }], { origin: LOCAL, createdBy: me?.id });
     if (res.ids) setSelection(res.ids);
   };
-  const voice = useVoiceNotes(addSticky);
+  const voice = useVoiceNotes({ boardId, token, onPhrase: addSticky });
 
   const insertTemplate = (id) => {
     setMenu(null);
@@ -618,7 +589,10 @@ export default function BoardApp({ boardId }) {
           <>
             <div className="h-px bg-gray-200 dark:bg-gray-700 my-1" />
             <IconBtn label={voice.listening ? 'Stop voice notes' : 'Voice → sticky notes'} active={voice.listening} onClick={voice.toggle}>
-              {voice.listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              <span className="relative">
+                {voice.listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                {voice.busy && <Loader2 className="absolute -right-2 -top-2 w-3 h-3 animate-spin text-indigo-500" />}
+              </span>
             </IconBtn>
             <div className="relative">
               <IconBtn label="Insert template" active={menu === 'templates'} onClick={() => setMenu(menu === 'templates' ? null : 'templates')}>

@@ -1,10 +1,18 @@
 import { prisma } from '@/app/lib/db';
 import { NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '@/lib/auth';
 
 export async function GET(request, { params }) {
   const userId = params.id;
   
   try {
+    // Signed-in only: this lists the user's recent activity and groups.
+    const session = await getServerSession(authOptions);
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     // Fetch the user with their submissions and groups
     const user = await prisma.user.findUnique({
       where: { id: userId },

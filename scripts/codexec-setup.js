@@ -2,20 +2,21 @@
 /*
  * One-time setup for the self-hosted codexec engine (docker-compose.yml).
  *
+ *   Set ADMIN_API_TOKEN in .env (e.g. `openssl rand -hex 32`), then:
  *   docker compose up -d
- *   node scripts/codexec-setup.js            # register languages + create an API key
- *   node scripts/codexec-setup.js --no-key   # only (re)register languages
+ *   node --env-file=.env scripts/codexec-setup.js            # register languages + create an API key
+ *   node --env-file=.env scripts/codexec-setup.js --no-key   # only (re)register languages
  *
  * Registers the languages BroCode uses from codexec's built-in plugin
  * templates, then creates an API key and prints the .env lines to add.
  * Safe to re-run: registering an existing language just upserts it.
  *
  * Env: CODEXEC_URL (default http://localhost:8080),
- *      CODEXEC_ADMIN_TOKEN (default: compose's ADMIN_API_TOKEN default).
+ *      CODEXEC_ADMIN_TOKEN (default: ADMIN_API_TOKEN, the one compose uses).
  */
 
 const BASE = (process.env.CODEXEC_URL || "http://localhost:8080").replace(/\/+$/, "");
-const ADMIN = process.env.CODEXEC_ADMIN_TOKEN || process.env.ADMIN_API_TOKEN || "change-me-dev-token";
+const ADMIN = process.env.CODEXEC_ADMIN_TOKEN || process.env.ADMIN_API_TOKEN;
 const LANGUAGES = ["c", "cpp", "java", "javascript", "python3"];
 
 async function call(method, path, body) {
@@ -30,6 +31,7 @@ async function call(method, path, body) {
 }
 
 async function main() {
+  if (!ADMIN) throw new Error("Set ADMIN_API_TOKEN in .env, then run: node --env-file=.env scripts/codexec-setup.js");
   console.log(`codexec at ${BASE}`);
   for (const slug of LANGUAGES) {
     const template = await call("GET", `/admin/plugin-templates/${slug}`);

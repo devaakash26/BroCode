@@ -89,9 +89,6 @@ export default function LeaderboardRow({ user, rank, isCurrentUser }) {
               <span className="ml-2 text-xs text-blue-600 dark:text-blue-400">(You)</span>
             )}
           </div>
-          <div className="text-xs text-gray-500 dark:text-gray-400 truncate">
-            {user.email}
-          </div>
         </div>
       </div>
 

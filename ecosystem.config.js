@@ -1,3 +1,38 @@
+// PM2 config for the socket server.
+// Secrets are never written here: they come from the server's environment, or
+// from a .env file next to this one (git-ignored). Variables that are already
+// set in the environment win over .env.
+const path = require("path");
+
+try {
+  process.loadEnvFile(path.join(__dirname, ".env"));
+} catch (err) {
+  if (err.code !== "ENOENT") throw err;
+}
+
+const required = (name) => {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`${name} is not set. Add it to .env or the server's environment.`);
+  }
+  return value;
+};
+
+// Provider: "upstash" | "railway" | "aws"
+// `pm2 start ecosystem.config.js --env railway` selects Railway.
+const envFlag = process.argv.indexOf("--env");
+const useRailway =
+  process.argv.includes("--env=railway") ||
+  (envFlag !== -1 && process.argv[envFlag + 1] === "railway");
+
+const shared = {
+  NODE_ENV: "production",
+  PORT: 4000,
+  // CORS: the Vercel frontend
+  ALLOWED_ORIGINS: "https://brocode-ai.vercel.app",
+  DATABASE_URL: required("DATABASE_URL"),
+};
+
 module.exports = {
   apps: [
     {
@@ -8,32 +43,21 @@ module.exports = {
       watch: false,
       max_memory_restart: "400M",
 
-      // ── Default: AWS EC2 with Upstash Redis ──────────────────────────────────
+      // Default: AWS EC2 with Upstash Redis
       env: {
-        NODE_ENV: "production",
-        PORT: 4000,
-
-        // Provider: "upstash" | "railway" | "aws"
+        ...shared,
         REDIS_PROVIDER: "upstash",
-
-        // Upstash Redis (standard Redis protocol over TLS, works with ioredis)
-        UPSTASH_REDIS_URL: "rediss://default:gQAAAAAAAd_2AAIgcDJiNmZlZGU3YWY2Yjg0Y2I1YmI3OWQzODE3MmMyMDgxZg@proven-sunbeam-122870.upstash.io:6379",
-
-        // CORS — your Vercel frontend
-        ALLOWED_ORIGINS: "https://brocode-ai.vercel.app",
-
-        // Database — Supabase
-        DATABASE_URL: "postgresql://postgres.mkgegbvvmflghgcrddtd:SHGJThGrPgyLBBRQ@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true&pool_mode=session&connection_limit=20",
+        UPSTASH_REDIS_URL: useRailway
+          ? process.env.UPSTASH_REDIS_URL
+          : required("UPSTASH_REDIS_URL"),
       },
 
-      // ── Railway (pm2 start ecosystem.config.js --env railway) ────────────────
       env_railway: {
-        NODE_ENV: "production",
-        PORT: 4000,
+        ...shared,
         REDIS_PROVIDER: "railway",
-        RAILWAY_REDIS_URL: "redis://default:BwrYMZhMDNqxVZDHjgsTGSOPAiFKJXgq@hopper.proxy.rlwy.net:28463",
-        ALLOWED_ORIGINS: "https://brocode-ai.vercel.app",
-        DATABASE_URL: "postgresql://postgres.mkgegbvvmflghgcrddtd:SHGJThGrPgyLBBRQ@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true&pool_mode=session&connection_limit=20",
+        RAILWAY_REDIS_URL: useRailway
+          ? required("RAILWAY_REDIS_URL")
+          : process.env.RAILWAY_REDIS_URL,
       },
     },
   ],
