@@ -14,6 +14,7 @@
         "dev:server": "cross-env NODE_OPTIONS='--max-old-space-size=8192' nodemon server.js",
         "socket-server": "node socket-server.js",
         "test:boards": "node --test tests/boards/",
+        "test:paths": "node --test tests/public-paths.test.js",
         "board-e2e": "node scripts/board-e2e.js"
     },
     "dependencies": {

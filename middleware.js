@@ -1,85 +1,69 @@
-import { withAuth } from "next-auth/middleware";
+import { getToken } from "next-auth/jwt";
 import { NextResponse } from "next/server";
+import { isPublicPath, isUnder } from "@/lib/public-paths";
 
 // /problems/<cuid> with no slug: the pre-SEO URL shape, still linked from outside.
 const BARE_PROBLEM_URL = /^\/problems\/([a-z0-9]{20,32})\/?$/i;
 
-export default withAuth(
-  async function middleware(req) {
-    const { token } = req.nextauth;
-    const { pathname } = req.nextUrl;
+const isAdmin = (token) => token?.role === "PLATFORM_ADMIN" || token?.role === "TEMP_ADMIN";
 
-    // Send old id-only problem URLs to their canonical slug with a real 308
-    // (a redirect from the page itself can only be a meta refresh, because the
-    // streamed response has already started).
-    const bare = pathname.match(BARE_PROBLEM_URL);
-    if (bare) {
-      try {
-        const res = await fetch(new URL(`/api/problems/${bare[1]}/path`, req.url));
-        if (res.ok) {
-          const { path } = await res.json();
-          if (path && path !== pathname) {
-            return NextResponse.redirect(new URL(`${path}${req.nextUrl.search}`, req.url), 308);
-          }
+// The answer depends on the session cookie, so it must never be cached:
+// a stored redirect would keep sending people to sign-in after they signed in.
+const NO_STORE = { headers: { "Cache-Control": "no-store" } };
+
+function signInRequired(req) {
+  const { pathname, search } = req.nextUrl;
+
+  if (isUnder(pathname, "/api")) {
+    return NextResponse.json(
+      { message: "Unauthorized", error: "Unauthorized" },
+      { status: 401, ...NO_STORE },
+    );
+  }
+
+  const url = new URL("/auth/signin", req.url);
+  url.searchParams.set("callbackUrl", `${pathname}${search}`);
+  return NextResponse.redirect(url, NO_STORE);
+}
+
+export default async function middleware(req) {
+  const { pathname } = req.nextUrl;
+
+  // Send old id-only problem URLs to their canonical slug with a real 308
+  // (a redirect from the page itself can only be a meta refresh, because the
+  // streamed response has already started).
+  const bare = pathname.match(BARE_PROBLEM_URL);
+  if (bare) {
+    try {
+      const res = await fetch(new URL(`/api/problems/${bare[1]}/path`, req.url));
+      if (res.ok) {
+        const { path } = await res.json();
+        if (path && path !== pathname) {
+          return NextResponse.redirect(new URL(`${path}${req.nextUrl.search}`, req.url), 308);
         }
-      } catch {
-        // Lookup failed: let the page render; it still points search engines at the canonical URL.
       }
+    } catch {
+      // Lookup failed: let the page render; it still points search engines at the canonical URL.
     }
+  }
 
-    // Role-based access control for admin routes
-    if (
-      pathname.startsWith("/admin") &&
-      token?.role !== "PLATFORM_ADMIN" &&
-      token?.role !== "TEMP_ADMIN"
-    ) {
-      const url = req.nextUrl.clone();
-      url.pathname = "/unauthorized"; // Redirect to a generic unauthorized page
-      return NextResponse.redirect(url);
-    }
+  if (isPublicPath(pathname)) return NextResponse.next();
 
-    // Let all other authorized requests pass.
-    return NextResponse.next();
-  },
-  {
-    callbacks: {
-      authorized: ({ token, req }) => {
-        const { pathname } = req.nextUrl;
+  // getToken directly rather than next-auth's withAuth: withAuth waves through
+  // every path that merely starts with "/api/auth" (e.g. a future /api/authors).
+  if (!process.env.NEXTAUTH_SECRET && !process.env.AUTH_SECRET) {
+    console.error("[middleware] NEXTAUTH_SECRET is not set: nobody can be recognised as signed in.");
+  }
+  const token = await getToken({ req });
+  if (!token) return signInRequired(req);
 
-        // Allow public access to home, auth, and specific API routes
-        const publicPaths = [
-          "/",
-          "/auth",
-          "/api/auth",
-          "/api/trpc", // Allow tRPC requests
-          "/problems", // Let's make problems public
-          "/leaderboard", // Public leaderboard
-          "/help",
-          "/maintenance", // Maintenance page is always public
-          "/api/maintenance", // Public maintenance status/subscribe API
-          // Mirro boards accept bearer tokens (API clients, ?token= links) as
-          // well as sessions; every route and page checks access itself.
-          "/boards",
-          "/api/boards",
-          "/api/workspaces",
-          "/api/eval",
-        ];
+  // Role-based access control for admin pages
+  if (isUnder(pathname, "/admin") && !isAdmin(token)) {
+    return NextResponse.redirect(new URL("/unauthorized", req.url), NO_STORE);
+  }
 
-        if (publicPaths.some((path) => pathname.startsWith(path))) {
-          return true;
-        }
-
-        // For all other paths, user must be authenticated
-        return !!token;
-      },
-    },
-    // If authorization fails, redirect to the login page.
-    pages: {
-      signIn: "/auth/signin",
-      error: "/auth/error", // Error code passed in query string
-    },
-  },
-);
+  return NextResponse.next();
+}
 
 export const config = {
   matcher: [

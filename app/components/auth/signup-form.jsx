@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { signIn } from 'next-auth/react';
@@ -14,7 +13,6 @@ export default function SignUpForm() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const router = useRouter();
   const callbackUrl = () => safeCallback(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('callbackUrl'));
 
   const handleSubmit = async (e) => {
@@ -55,7 +53,9 @@ export default function SignUpForm() {
         password,
       });
       
-      router.push(callbackUrl());
+      // Full page load, not router.push: the router may have prefetched this page
+      // while signed out, and would replay that redirect back to sign-in.
+      window.location.assign(callbackUrl());
     } catch (error) {
       toast.error(error.message || 'Something went wrong');
       console.error(error);
