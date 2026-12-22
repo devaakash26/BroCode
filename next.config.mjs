@@ -14,9 +14,13 @@ const nextConfig = {
   },
 
   experimental: {
+    // Keep the pre-14.1 behaviour for useSearchParams() without <Suspense> (the
+    // sidebar, sign-in form and a few pages). Next 15 drops this flag: wrap them first.
+    missingSuspenseWithCSRBailout: false,
+    // Don't list packages that client components import statically (e.g.
+    // framer-motion): since Next 14.2 those components become undefined on the server.
     serverComponentsExternalPackages: [
       "socket.io-client",
-      "framer-motion",
       "monaco-editor",
     ],
   },
