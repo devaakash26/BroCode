@@ -324,7 +324,7 @@ function EmailTab({ roomId, title, me, peopleInRoom, isHost, link }) {
           type="button"
           onClick={send}
           disabled={!valid.length || sending}
-          className="ml-auto inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]"
+          className="lq-btn rounded-full ml-auto inline-flex items-center gap-2 h-10 px-4 text-sm font-medium disabled:opacity-40"
         >
           {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           {sending ? 'Sending…' : 'Send invitation'}
@@ -481,7 +481,7 @@ function OnlineTab({ socket, open }) {
         <button
           onClick={() => sendTo([...selected])}
           disabled={!selected.size}
-          className="ml-auto inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition-colors"
+          className="lq-btn rounded-full ml-auto inline-flex items-center gap-2 h-10 px-4 text-sm font-medium disabled:opacity-40"
         >
           <UserPlus className="w-4 h-4" /> Send in-app invite
         </button>

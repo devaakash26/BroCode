@@ -1,14 +1,21 @@
 import { prisma } from "@/app/lib/db";
 import { signBoardToken } from "@/lib/boards/token";
-import { requireBoard, syncFetch, json, fail, readJson } from "@/lib/boards/server";
+import { requireBoard, loadBoardState, syncFetch, json, fail, readJson } from "@/lib/boards/server";
 
 export const dynamic = "force-dynamic";
 
-/** Board info, my role, and a short-lived token for the realtime connection. */
+/**
+ * Board info, my role, and a short-lived token for the realtime connection.
+ * `?state=1` adds the saved content (base64 Yjs update) so the board can be
+ * shown before the realtime connection is up.
+ */
 export async function GET(request, { params }) {
   const { error, actor, access } = await requireBoard(request, params.boardId, "VIEWER");
   if (error) return error;
+  const withState = new URL(request.url).searchParams.get("state") === "1";
+  const state = withState ? await loadBoardState(params.boardId) : undefined;
   return json({
+    state,
     board: access.board,
     role: access.role,
     me: actor.user,

@@ -647,20 +647,23 @@ app.prepare().then(() => {
     });
   });
 
-  // Live Playground — single dev process, so local connections are everyone online
+  // Single dev process, so local connections are everyone online
+  const getOnlineUsers = async () =>
+    [...socketConnections.entries()].map(([id, { userData }]) => ({
+      id,
+      name: userData?.name || null,
+      image: userData?.image || null,
+    }));
+
+  // Live Playground
   registerPlayground(io, {
     getRedis: () => (redis && redisReady ? redis : null),
     prisma,
-    getOnlineUsers: async () =>
-      [...socketConnections.entries()].map(([id, { userData }]) => ({
-        id,
-        name: userData?.name || null,
-        image: userData?.image || null,
-      })),
+    getOnlineUsers,
   });
 
   // Mirro whiteboards: realtime CRDT sync + async AI worker (board-sync/)
-  registerBoards(io, { prisma, app: expressApp });
+  registerBoards(io, { prisma, app: expressApp, getOnlineUsers });
 
   // Health check route
   expressApp.get("/socket-health", (req, res) => {

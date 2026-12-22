@@ -31,10 +31,10 @@ export default function InviteCodeSection({ inviteCode }) {
         </div>
         <button
           onClick={handleCopy}
-          className={`ml-3 px-3 py-2 flex items-center gap-1 rounded-md transition-colors ${
+          className={`ml-3 px-3 py-2 flex items-center gap-1 rounded-full lq-btn ${
             copied 
-              ? 'bg-green-600 hover:bg-green-700 text-white' 
-              : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+              ? '[--lq-bg:rgba(22,130,70,0.9)]'
+              : ''
           }`}
         >
           {copied ? (

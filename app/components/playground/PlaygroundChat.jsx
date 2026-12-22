@@ -157,7 +157,7 @@ export default function PlaygroundChat({ messages, myUserId, onSend, typers = []
         <button
           type="submit"
           disabled={!text.trim() || sending}
-          className="w-9 h-9 flex-shrink-0 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 flex items-center justify-center transition-colors"
+          className="lq-btn rounded-full w-9 h-9 flex-shrink-0 flex items-center justify-center"
         >
           <Send className="w-4 h-4 text-white" />
         </button>

@@ -1,5 +1,6 @@
 import { prisma } from "@/app/lib/db";
 import { requireBoard, syncFetch, json, fail, readJson } from "@/lib/boards/server";
+import { dailyLimitError } from "@/lib/boards/ai-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function GET(request, { params }) {
     take: 30,
     select: {
       id: true, boardId: true, userId: true, kind: true, status: true, progress: true,
-      message: true, result: true, error: true, createdAt: true, finishedAt: true,
+      message: true, input: true, result: true, error: true, createdAt: true, finishedAt: true,
     },
   });
   return json({ jobs });
@@ -45,15 +46,21 @@ export async function POST(request, { params }) {
     if (input.ids.length < 2) return fail(400, "select at least two sticky notes");
   }
   if (kind === "diagram") {
-    input.prompt = String(body.prompt || "").trim().slice(0, 600);
+    input.prompt = String(body.prompt || "").trim().slice(0, 2000);
     if (!input.prompt) return fail(400, "prompt required");
+    input.detail = ["simple", "detailed", "complex"].includes(body.detail) ? body.detail : "detailed";
+    input.useBoard = body.useBoard === true;
     input.x = Number.isFinite(body.x) ? body.x : 0;
     input.y = Number.isFinite(body.y) ? body.y : 0;
   }
 
+  // Last, so a request we would refuse anyway gets its own message.
+  const overLimit = await dailyLimitError(prisma, actor.user.id);
+  if (overLimit) return fail(429, overLimit);
+
   const job = await prisma.boardAiJob.create({
     data: { boardId: params.boardId, userId: actor.user.id, kind, input, message: "Queued" },
-    select: { id: true, boardId: true, userId: true, kind: true, status: true, progress: true, message: true, createdAt: true },
+    select: { id: true, boardId: true, userId: true, kind: true, status: true, progress: true, message: true, input: true, createdAt: true },
   });
   syncFetch("/ai/kick", { method: "POST" }).catch(() => {});
   return json({ job }, 202);

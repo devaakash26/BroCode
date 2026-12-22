@@ -114,7 +114,7 @@ export default function Navbar() {
                   </span>
                   <button
                     onClick={() => signOut()}
-                    className="rounded-md bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                    className="lq-btn rounded-full px-3.5 py-2 text-sm font-semibold"
                   >
                     Sign out
                   </button>
@@ -124,13 +124,13 @@ export default function Navbar() {
               <div className="flex space-x-4">
                 <Link
                   href="/auth/signin"
-                  className="rounded-md bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  className="lq-btn rounded-full px-3.5 py-2 text-sm font-semibold"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/auth/signup"
-                  className="rounded-md bg-white px-3.5 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                  className="lq-btn lq-soft rounded-full text-sm px-3.5 py-2 font-semibold"
                 >
                   Sign up
                 </Link>
@@ -229,7 +229,7 @@ export default function Navbar() {
                 </div>
                 <button
                   onClick={() => signOut()}
-                  className="ml-auto flex-shrink-0 rounded-md bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  className="lq-btn rounded-full ml-auto flex-shrink-0 px-3.5 py-2 text-sm font-semibold"
                 >
                   Sign out
                 </button>
@@ -238,14 +238,14 @@ export default function Navbar() {
               <div className="flex justify-between px-4">
                 <Link
                   href="/auth/signin"
-                  className="rounded-md bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  className="lq-btn rounded-full px-3.5 py-2 text-sm font-semibold"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/auth/signup"
-                  className="rounded-md bg-white px-3.5 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                  className="lq-btn lq-soft rounded-full text-sm px-3.5 py-2 font-semibold"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   Sign up

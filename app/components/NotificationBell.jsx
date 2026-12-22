@@ -460,7 +460,7 @@ export default function NotificationBell() {
                 {unreadCount > 0 && (
                   <button
                     onClick={markAllAsRead}
-                    className="px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700/80 rounded-lg transition-colors border border-gray-200 dark:border-gray-700"
+                    className="lq-btn lq-soft rounded-full px-3 py-1.5 text-xs font-medium"
                   >
                     Mark all read
                   </button>
@@ -550,7 +550,7 @@ export default function NotificationBell() {
                                   handleAccept(notification.id, notification.metadata);
                                 }}
                                 disabled={isProcessing}
-                                className="flex-1 px-3 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors flex items-center justify-center gap-2"
+                                className="lq-btn rounded-full flex-1 px-3 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                               >
                                 {isProcessing ? (
                                   <>
@@ -570,7 +570,7 @@ export default function NotificationBell() {
                                   handleDecline(notification.id);
                                 }}
                                 disabled={isProcessing}
-                                className="px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg border border-gray-200 dark:border-gray-700 transition-colors flex items-center justify-center gap-2"
+                                className="lq-btn lq-soft rounded-full text-sm px-3 py-2 font-medium flex items-center justify-center gap-2"
                               >
                                 {isProcessing ? (
                                   <Loader2 className="w-4 h-4 animate-spin" />

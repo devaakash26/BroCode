@@ -336,7 +336,7 @@ export default function GroupSettingsPage() {
 
                 <div className="pt-1">
                   <button onClick={handleSaveBasicInfo} disabled={isSaving}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 shadow-sm shadow-indigo-600/20">
+                    className="lq-btn rounded-full flex items-center gap-2 px-5 py-2.5 text-sm font-semibold disabled:opacity-50">
                     {isSaving
                       ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       : <Save className="w-4 h-4" />}
@@ -371,7 +371,7 @@ export default function GroupSettingsPage() {
                   </label>
                   {selectedFile && (
                     <button onClick={handleUploadImage} disabled={isUploadingImage}
-                      className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50">
+                      className="lq-btn rounded-full flex items-center gap-2 px-4 py-2 text-sm font-semibold disabled:opacity-50">
                       {isUploadingImage
                         ? <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                         : <Save className="w-3.5 h-3.5" />}
@@ -486,7 +486,7 @@ export default function GroupSettingsPage() {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-red-500/40" />
               <div className="flex gap-2 justify-end">
                 <button onClick={() => setShowDeleteConfirm(false)}
-                  className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                  className="lq-btn lq-soft rounded-full text-sm px-4 py-2 font-medium">
                   Cancel
                 </button>
                 <button onClick={handleDeleteGroup} disabled={deleteGroupName !== group?.name || isDeleting}
@@ -514,7 +514,7 @@ export default function GroupSettingsPage() {
               </p>
               <div className="flex gap-2 justify-end">
                 <button onClick={() => setShowLeaveConfirm(false)} disabled={isLeaving}
-                  className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50">
+                  className="lq-btn lq-soft rounded-full text-sm px-4 py-2 font-medium">
                   Cancel
                 </button>
                 <button onClick={handleLeaveGroup} disabled={isLeaving}

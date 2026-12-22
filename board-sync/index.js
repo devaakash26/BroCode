@@ -7,6 +7,7 @@ const { resolveBoardAccess } = require("../lib/boards/access");
 const { canEdit, MAX_OBJECTS } = require("../lib/boards/model");
 const { createBoardStore } = require("./store");
 const { createAiWorker } = require("./ai-worker");
+const { createLive } = require("./live");
 
 const helpers = createDocHelpers(Y);
 const MAX_UPDATE_BYTES = 2 * 1024 * 1024;
@@ -42,7 +43,7 @@ function toUint8(data) {
  * - Internal HTTP API (`/internal/boards/*`, shared secret) lets the Next.js
  *   API read and write objects through the same CRDT.
  */
-function registerBoards(io, { prisma, app, log = console, aiWorker = process.env.BOARD_AI_WORKER !== "off" }) {
+function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log = console, aiWorker = process.env.BOARD_AI_WORKER !== "off" }) {
   if (!prisma?.board) {
     log.warn("[board-sync] Prisma board models missing — run `prisma generate` and apply the migration. Boards disabled.");
     return null;
@@ -162,9 +163,13 @@ function registerBoards(io, { prisma, app, log = console, aiWorker = process.env
       image: s.data.user.image,
       color: s.data.color,
       role: s.data.role,
+      voice: !!s.data.voice,
+      muted: !!s.data.muted,
+      camera: !!s.data.camera,
     }));
   }
   const broadcastPeers = async (boardId) => emitToBoard(boardId, "board:peers", await peersOf(boardId));
+  const live = createLive({ io, nsp, prisma, getOnlineUsers, peersOf, broadcastPeers, room, log });
 
   async function refreshRoles(boardId) {
     const sockets = await nsp.in(room(boardId)).local.fetchSockets();
@@ -213,6 +218,14 @@ function registerBoards(io, { prisma, app, log = console, aiWorker = process.env
     try {
       const tok = verifyBoardToken(socket.handshake.auth?.token);
       if (!tok) return next(new Error("unauthorized"));
+      // The browser joins right after this, so look up its access and load the
+      // board in parallel with the user instead of one after the other.
+      if (isBoardId(tok.boardId)) {
+        const access = resolveBoardAccess(prisma, tok.boardId, tok.userId);
+        access.catch(() => {});
+        socket.prewarm = { boardId: tok.boardId, access, at: Date.now() };
+        getDoc(tok.boardId).catch(() => {});
+      }
       const user = await prisma.user.findUnique({
         where: { id: tok.userId },
         select: { id: true, name: true, email: true, image: true },
@@ -230,6 +243,7 @@ function registerBoards(io, { prisma, app, log = console, aiWorker = process.env
 
   nsp.on("connection", (socket) => {
     const user = socket.data.user;
+    live.attach(socket);
 
     socket.on("board:join", async (payload, ack) => {
       if (typeof ack !== "function") return;
@@ -237,7 +251,10 @@ function registerBoards(io, { prisma, app, log = console, aiWorker = process.env
       if (!isBoardId(boardId)) return ack({ error: "not_found" });
       if (socket.data.tokenBoard && socket.data.tokenBoard !== boardId) return ack({ error: "forbidden" });
       try {
-        const access = await resolveBoardAccess(prisma, boardId, user.id);
+        const warm = socket.prewarm;
+        socket.prewarm = null; // use once: later joins must see role changes
+        const fresh = warm && warm.boardId === boardId && Date.now() - warm.at < 10_000;
+        const access = await (fresh ? warm.access : resolveBoardAccess(prisma, boardId, user.id));
         if (!access) return ack({ error: "forbidden" });
         const doc = await getDoc(boardId);
         if (!doc) return ack({ error: "not_found" });

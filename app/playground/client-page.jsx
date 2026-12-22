@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
-import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion, useTransform } from 'framer-motion';
 import {
   Loader2, ArrowRight, ArrowUpRight, Plus, Users, LogIn, KeyRound, Check, Mic, MicOff, Crown,
   PhoneCall, BookOpen, Play, Code2, Video, Infinity as InfinityIcon,
@@ -12,12 +12,13 @@ import {
 import { formatDistanceToNowStrict } from 'date-fns';
 import toast from 'react-hot-toast';
 import useSocket from '@/app/hooks/useSocket';
+import { useEnterProgress } from '@/app/components/playground/landing/replay';
 import SessionReplay from '@/app/components/playground/landing/SessionReplay';
 import CreatingRoom from '@/app/components/playground/landing/CreatingRoom';
 
 const SURFACE = 'bg-white dark:bg-[#0f131c] border border-gray-200 dark:border-white/[0.07]';
 const PRIMARY =
-  'relative inline-flex items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(0,0,0,0.2)]';
+  'lq-btn rounded-full relative inline-flex items-center justify-center gap-1.5 text-sm font-medium disabled:opacity-60';
 const signInUrl = (path) => `/auth/signin?callbackUrl=${encodeURIComponent(path)}`;
 const EASE = [0.22, 1, 0.36, 1];
 
@@ -313,7 +314,7 @@ export default function PlaygroundHome() {
   const signedOut = sessionStatus === 'unauthenticated';
 
   // The product shot leans back and flattens as it scrolls into place.
-  const { scrollYProgress } = useScroll({ target: stageRef, offset: ['start end', 'start 35%'] });
+  const scrollYProgress = useEnterProgress(stageRef);
   const rotateX = useTransform(scrollYProgress, [0, 1], [reduce ? 0 : 18, 0]);
   const scale = useTransform(scrollYProgress, [0, 1], [reduce ? 1 : 0.92, 1]);
   const lift = useTransform(scrollYProgress, [0, 1], [reduce ? 0 : 40, 0]);
@@ -667,7 +668,7 @@ export default function PlaygroundHome() {
             aria-hidden
           />
           <div className="absolute left-1/2 bottom-[-220px] -translate-x-1/2 w-[640px] h-[360px] rounded-full bg-indigo-500/30 blur-[110px]" aria-hidden />
-          <div className="relative">
+          <div className="relative lq-on-dark">
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.035em] [text-wrap:balance]">Stuck on a problem? Bring someone in.</h2>
             <p className="mt-3 mx-auto max-w-md text-slate-400">It takes one link. They land in the same editor and can talk right away.</p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
@@ -686,7 +687,7 @@ export default function PlaygroundHome() {
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                   switchMode('join');
                 }}
-                className="h-11 px-5 rounded-lg text-sm font-medium text-slate-200 border border-white/15 hover:bg-white/[0.06] transition-colors"
+                className="lq-btn lq-soft rounded-full text-sm h-11 px-5 font-medium"
               >
                 I have a code
               </button>

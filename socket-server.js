@@ -829,7 +829,7 @@ registerPlayground(io, {
 });
 
 // Mirro whiteboards: realtime CRDT sync + async AI worker (board-sync/)
-const boards = registerBoards(io, { prisma, app: expressApp });
+const boards = registerBoards(io, { prisma, app: expressApp, getOnlineUsers: getOnlineUsersForInvite });
 
 // ── Health check ─────────────────────────────────────────────────────────────────
 expressApp.get("/health", (req, res) => {

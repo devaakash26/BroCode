@@ -81,7 +81,7 @@ export default async function ProblemInChallengePage({ params, searchParams }) {
         </p>
         <Link 
           href={`/groups/${groupId}/challenges/${challengeId}`}
-          className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+          className="lq-btn rounded-full px-4 py-2"
         >
           Back to Challenge Details
         </Link>

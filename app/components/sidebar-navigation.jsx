@@ -4,20 +4,18 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import Glass, { BrandTile, useGlassLight } from './boards/Glass';
+import RailSlider from './RailSlider';
 import { 
   Code, 
   PenTool,
   Users, 
   Trophy, 
   Home, 
-  ChevronRight, 
-  ChevronLeft,
-  BookOpen,
   PanelLeft,
   BarChart2,
   CheckCircle,
   Clock,
-  Star,
   Bookmark,
   LayoutDashboard,
   Presentation
@@ -39,7 +37,9 @@ export default function SidebarNavigation({ className = '', forceOpen = false, m
   const [hoverOpen, setOpen] = useState(false);
   const open = forceOpen || hoverOpen;
   const timer = useRef(null);
-  const collapsed = !open;
+  const rootRef = useRef(null);
+  const dragging = useRef(false);
+  useGlassLight(rootRef);
 
   const schedule = (next, ms) => {
     clearTimeout(timer.current);
@@ -124,131 +124,48 @@ export default function SidebarNavigation({ className = '', forceOpen = false, m
     );
   }
 
-  const label = `ml-3 text-sm font-medium whitespace-nowrap transition-opacity duration-150 ${open ? 'opacity-100 delay-75' : 'opacity-0'}`;
-  const heading = `h-4 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap transition-opacity duration-150 ${open ? 'opacity-100 delay-75' : 'opacity-0'}`;
+  const groups = [{ title: 'Navigation', items: navItems }];
+  if (session) groups.push({ title: 'Problem lists', items: problemLists, small: true });
+  if (['PLATFORM_ADMIN', 'TEMP_ADMIN'].includes(session?.user?.role)) {
+    groups.push({ title: 'Admin', items: [{ name: 'Admin Dashboard', href: '/admin', icon: <PanelLeft className="h-4 w-4" /> }], small: true });
+  }
+  // One highlight, so one active link: a matching problem list wins over "Problems".
+  const query = searchParams.toString();
+  const activeList = session && query && problemLists.find((item) => item.href === `${pathname}?${query}`);
+  const activeName = (activeList || navItems.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)))?.name;
 
-  // Desktop sidebar: a 64px rail that expands over the page on hover/focus.
+  const onDragChange = (on, e) => {
+    dragging.current = on;
+    if (forceOpen) return;
+    if (on) return schedule(true, 0);
+    const box = rootRef.current.querySelector('nav').getBoundingClientRect();
+    const inside = e && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+    if (!inside) schedule(false, CLOSE_DELAY);
+  };
+
+  // Desktop sidebar: a floating glass rail that expands over the page on hover/focus.
   return (
-    <div className={`relative z-40 h-full flex-shrink-0 ${forceOpen ? 'w-64' : 'w-16'} ${className}`}>
-    <nav
-      aria-label="Main"
-      onMouseEnter={forceOpen ? undefined : () => schedule(true, OPEN_DELAY)}
-      onMouseLeave={forceOpen ? undefined : () => schedule(false, CLOSE_DELAY)}
-      onFocus={forceOpen ? undefined : () => schedule(true, 0)}
-      onBlur={forceOpen ? undefined : (e) => !e.currentTarget.contains(e.relatedTarget) && schedule(false, 0)}
-      className={`absolute inset-y-0 left-0 flex flex-col overflow-hidden bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 transition-[width,box-shadow] duration-200 ease-out ${
-        forceOpen ? 'w-64' : open ? 'w-64 shadow-2xl shadow-black/10 dark:shadow-black/50' : 'w-16'
-      }`}
-    >
-      <div className="flex items-center p-3 h-16 border-b border-gray-200 dark:border-gray-800">
-        <Link href="/" className="relative block h-7 w-full text-xl font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap" aria-label="BroCode home">
-          <span className={`absolute left-1 top-0 transition-opacity duration-150 ${open ? 'opacity-0' : 'opacity-100'}`}>BC</span>
-          <span className={`absolute left-1 top-0 transition-opacity duration-150 ${open ? 'opacity-100' : 'opacity-0'}`}>BroCode</span>
+    <div ref={rootRef} className={`lg-ui relative z-40 h-full flex-shrink-0 ${forceOpen ? 'w-[17.5rem]' : 'w-[5.25rem]'} ${className}`}>
+      <Glass
+        as="nav"
+        aria-label="Main"
+        onMouseEnter={forceOpen ? undefined : () => schedule(true, OPEN_DELAY)}
+        onMouseLeave={forceOpen ? undefined : () => !dragging.current && schedule(false, CLOSE_DELAY)}
+        onFocus={forceOpen ? undefined : () => schedule(true, 0)}
+        onBlur={forceOpen ? undefined : (e) => !dragging.current && !e.currentTarget.contains(e.relatedTarget) && schedule(false, 0)}
+        lens="settled"
+        className={`rail-glass flex flex-col overflow-hidden rounded-[26px] transition-[width] duration-300 ease-[cubic-bezier(0.2,1.1,0.3,1)] ${open ? 'lg-deep w-64' : 'w-16'}`}
+        style={{ position: 'absolute', top: 12, bottom: 12, left: 12 }}
+      >
+        <span aria-hidden="true" className="rail-liquid"><i /><i /><i /></span>
+        <Link href="/" className="mx-4 mb-4 mt-4 flex flex-none items-center rounded-[10px]" aria-label="BroCode home">
+          <BrandTile />
+          <span className={`ml-3 text-lg font-semibold tracking-tight lg-ink transition-opacity duration-150 ${open ? 'opacity-100 delay-75' : 'opacity-0'}`}>BroCode</span>
         </Link>
-      </div>
-
-      <div className="flex-1 overflow-y-auto py-2">
-        <div className="px-3 py-2">
-          <h3 className={heading}>Navigation</h3>
-          <ul className="mt-2 space-y-1">
-            {navItems.map((item) => {
-              const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <li key={item.name}>
-                  <Link
-                    href={item.href}
-                    title={collapsed ? item.name : undefined}
-                    className={`flex items-center px-3 py-2.5 rounded-md group transition-colors ${
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400'
-                        : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                    }`}
-                  >
-                    <span className={`relative ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-500 dark:text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-300'}`}>
-                      {item.icon}
-                      {item.badge && (
-                        <span
-                          className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-pink-500 ring-2 ring-white dark:ring-gray-900 transition-opacity ${open ? 'opacity-0' : 'opacity-100'}`}
-                          aria-hidden
-                        />
-                      )}
-                    </span>
-                    <span className={label}>{item.name}</span>
-                    {item.badge && (
-                      <span
-                        className={`ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide text-white bg-gradient-to-r from-indigo-500 to-pink-500 shadow-sm transition-opacity ${open ? 'opacity-100 delay-75' : 'opacity-0'}`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
+          <RailSlider groups={groups} activeName={activeName} open={open} onDragChange={onDragChange} />
         </div>
-
-        {session && (
-          <div className="px-3 py-2 mt-2">
-            <h3 className={heading}>Problem Lists</h3>
-            <ul className="mt-2 space-y-1">
-              {problemLists.map((item) => {
-                const [itemPath, itemQuery] = item.href.split('?');
-                const currentQuery = searchParams.toString();
-                let isActive;
-                if (itemQuery) {
-                  isActive = pathname === itemPath && itemQuery === currentQuery;
-                } else {
-                  isActive = pathname === itemPath && currentQuery === '';
-                }
-                
-                return (
-                  <li key={item.name}>
-                    <Link
-                      href={item.href}
-                      title={collapsed ? item.name : undefined}
-                      className={`flex items-center px-3 py-2 rounded-md group transition-colors ${
-                        isActive
-                          ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400'
-                          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                      }`}
-                    >
-                      <span className={`${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-500 dark:text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-300'}`}>
-                        {item.icon}
-                      </span>
-                      <span className={label}>{item.name}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-        {(session?.user.role === 'PLATFORM_ADMIN' || session?.user.role === 'TEMP_ADMIN') && (
-          <div className="px-3 py-2 mt-2">
-            <h3 className={heading}>Admin</h3>
-            <ul className="mt-2 space-y-1">
-              <li>
-                <Link
-                  href="/admin"
-                  className={`flex items-center px-3 py-2 rounded-md group transition-colors ${
-                    pathname === '/admin'
-                      ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                  }`}
-                >
-                  <span className={`${pathname === '/admin' ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-500 dark:text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-300'}`}>
-                    <PanelLeft className="h-4 w-4" />
-                  </span>
-                  <span className={label}>Admin Dashboard</span>
-                </Link>
-              </li>
-            </ul>
-          </div>
-        )}
-      </div>
-    </nav>
+      </Glass>
     </div>
   );
-} 
+}

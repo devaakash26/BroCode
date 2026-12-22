@@ -136,7 +136,7 @@ export default function VerificationRequiredPage() {
               <p className="text-sm text-gray-500 mb-4">You can now access all features of the application.</p>
               <button
                 onClick={handleGoDashboard}
-                className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                className="lq-btn rounded-full w-full flex justify-center py-2 px-4 text-sm font-medium"
               >
                 Go to Dashboard
               </button>

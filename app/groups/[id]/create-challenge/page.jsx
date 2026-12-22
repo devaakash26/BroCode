@@ -878,7 +878,7 @@ export default function CreateChallengePage({ params }) {
             <button
               type="button"
               onClick={() => setStep((s) => s - 1)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+              className="lq-btn lq-soft rounded-full text-sm inline-flex items-center gap-1.5 px-4 py-2 font-medium"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
@@ -912,7 +912,7 @@ export default function CreateChallengePage({ params }) {
                 (step === 1 && !step1Valid) ||
                 (step === 2 && !step2Valid)
               }
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+              className="lq-btn rounded-full inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Continue
             </button>
@@ -921,7 +921,7 @@ export default function CreateChallengePage({ params }) {
               type="button"
               onClick={handleSubmit}
               disabled={submitting || !canSubmit}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+              className="lq-btn rounded-full inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {submitting ? (
                 <>

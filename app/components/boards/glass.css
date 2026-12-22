@@ -1,0 +1,469 @@
+/* Liquid glass for the boards UI. Neutral on purpose: colour comes from the
+   board behind the glass. Scope: anything inside .lg-ui. */
+.lg-ui {
+  --lg-ink: #161617;
+  --lg-soft: #4b4b50;
+  --lg-tint: rgba(250, 250, 250, 0.44);
+  --lg-tint-deep: rgba(250, 250, 250, 0.64);
+  --lg-filter: saturate(210%) brightness(0.985);
+  --lg-depth:
+    inset 0 -14px 20px -16px rgba(0, 0, 0, 0.26),
+    inset 0 0 10px rgba(0, 0, 0, 0.05);
+  --lg-solid: #f7f7f8;
+  --lg-bd: rgba(0, 0, 0, 0.13);
+  --lg-fill: rgba(0, 0, 0, 0.045);
+  --lg-hover: rgba(0, 0, 0, 0.075);
+  --lg-rim: rgba(255, 255, 255, 0.95);
+  --lg-rim-soft: rgba(255, 255, 255, 0.5);
+  --lg-edge: rgba(0, 0, 0, 0.22);
+  --lg-on: linear-gradient(180deg, #48484b, #161617 70%);
+  --lg-on-ink: #fff;
+  --lg-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08), 0 10px 28px -6px rgba(0, 0, 0, 0.18),
+    0 28px 64px -20px rgba(0, 0, 0, 0.22);
+}
+.dark .lg-ui {
+  --lg-ink: #f7f7f8;
+  --lg-soft: #cfcfd4;
+  --lg-tint: rgba(24, 24, 26, 0.56);
+  --lg-tint-deep: rgba(22, 22, 24, 0.7);
+  --lg-filter: saturate(200%) brightness(0.5);
+  --lg-depth:
+    inset 0 -10px 18px -14px var(--lg-rim-soft),
+    inset 0 0 14px var(--lg-rim-soft);
+  --lg-solid: #1f1f21;
+  --lg-bd: rgba(255, 255, 255, 0.16);
+  --lg-fill: rgba(255, 255, 255, 0.07);
+  --lg-hover: rgba(255, 255, 255, 0.13);
+  --lg-rim: rgba(255, 255, 255, 0.75);
+  --lg-rim-soft: rgba(255, 255, 255, 0.12);
+  --lg-edge: rgba(0, 0, 0, 0.55);
+  --lg-on: linear-gradient(180deg, #fff, #d6d6da);
+  --lg-on-ink: #161617;
+  --lg-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -6px rgba(0, 0, 0, 0.42),
+    0 32px 72px -20px rgba(0, 0, 0, 0.5);
+}
+
+/* The surface. The blur sits on ::before, not on the element itself, so a
+   popover nested inside a glass bar can still see the board behind it. */
+:where(.lg-glass) {
+  position: relative;
+}
+.lg-glass {
+  isolation: isolate;
+  color: var(--lg-ink);
+  box-shadow:
+    0 0 0 0.5px var(--lg-edge),
+    var(--lg-shadow);
+}
+.lg-glass::before,
+.lg-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.lg-glass::before {
+  z-index: -1;
+  background:
+    linear-gradient(180deg, var(--lg-rim-soft), transparent 34%), var(--lg-tint);
+  -webkit-backdrop-filter: blur(16px) var(--lg-filter);
+  backdrop-filter: blur(16px) var(--lg-filter);
+  box-shadow:
+    inset 0 1px 1px var(--lg-rim),
+    var(--lg-depth);
+}
+.lg-deep::before {
+  background:
+    linear-gradient(180deg, var(--lg-rim-soft), transparent 18%),
+    var(--lg-tint-deep);
+  -webkit-backdrop-filter: blur(26px) var(--lg-filter);
+  backdrop-filter: blur(26px) var(--lg-filter);
+}
+/* Chromium only (Glass.jsx sets data-lens): the edges bend what is behind. */
+.lg-glass[data-lens]::before {
+  backdrop-filter: blur(5px) var(--lg-lens) var(--lg-filter);
+}
+.lg-deep[data-lens]::before {
+  backdrop-filter: blur(16px) var(--lg-lens) var(--lg-filter);
+}
+/* Rim light: bright at two corners, plus a glint at --mx/--my that
+   follows the pointer. */
+.lg-glass::after {
+  z-index: 2;
+  padding: 1.5px;
+  background:
+    radial-gradient(
+      170px circle at var(--mx, -400px) var(--my, -400px),
+      var(--lg-rim),
+      transparent
+    ),
+    linear-gradient(140deg, var(--lg-rim), transparent 38%, transparent 64%, var(--lg-rim));
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+/* Entrance: transform only. Fading would switch the backdrop blur off. */
+@keyframes lg-pop {
+  from {
+    transform: scale(0.94) translateY(-4px);
+  }
+}
+@keyframes lg-slide {
+  from {
+    transform: translateX(28px);
+  }
+}
+.lg-pop {
+  animation: lg-pop 260ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.lg-slide {
+  animation: lg-slide 320ms cubic-bezier(0.2, 1.1, 0.3, 1);
+}
+
+/* Pieces that sit on the glass */
+.lg-ink {
+  color: var(--lg-ink);
+}
+.lg-soft {
+  color: var(--lg-soft);
+}
+.lg-bd {
+  border-color: var(--lg-bd);
+}
+.lg-line {
+  background: var(--lg-bd);
+}
+.lg-divide > * + * {
+  border-top: 1px solid var(--lg-bd);
+}
+.lg-fill {
+  background: var(--lg-fill);
+}
+.lg-hover {
+  transition:
+    background-color 140ms,
+    transform 140ms;
+}
+.lg-hover:hover:not(:disabled),
+.lg-hover:focus-visible {
+  background-color: var(--lg-hover);
+}
+.lg-hover-ink:hover {
+  color: var(--lg-ink);
+}
+button.lg-on:active:not(:disabled),
+.lg-hover:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.lg-ui button:focus-visible,
+.lg-ui a:focus-visible,
+.lg-ui select:focus-visible {
+  outline: 2px solid var(--lg-ink);
+  outline-offset: 2px;
+}
+.lg-ring {
+  box-shadow:
+    0 0 0 2px var(--lg-solid),
+    0 0 0 4px var(--lg-ink);
+}
+
+.lg-field {
+  border: 1px solid var(--lg-bd);
+  background-color: var(--lg-fill);
+  color: var(--lg-ink);
+  outline: none;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.07);
+  transition:
+    border-color 140ms,
+    box-shadow 140ms;
+}
+.lg-field:focus,
+.lg-field:focus-within {
+  border-color: var(--lg-ink);
+  box-shadow: 0 0 0 3px var(--lg-hover);
+}
+.lg-field::placeholder,
+.lg-field :where(input, textarea)::placeholder {
+  color: var(--lg-soft);
+  opacity: 0.85;
+}
+.lg-field :where(input, textarea):focus {
+  outline: none;
+}
+.lg-select {
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808086' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px;
+}
+.lg-select option {
+  background: var(--lg-solid);
+  color: var(--lg-ink);
+}
+
+/* The B tile */
+.lg-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--lg-on);
+  color: var(--lg-on-ink);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -6px 10px -8px rgba(255, 255, 255, 0.5),
+    0 3px 8px -2px rgba(0, 0, 0, 0.4);
+}
+.lg-scrim {
+  background: rgba(10, 10, 12, 0.3);
+}
+.lg-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--lg-bd) transparent;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lg-glass::before,
+  .lg-glass[data-lens]::before {
+    background: var(--lg-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-pop,
+  .lg-slide {
+    animation: none;
+  }
+  .lg-hover,
+  .lg-on {
+    transition: none;
+  }
+}
+
+/* Bars with a sliding drop: the site sidebar and the board tools
+   (useLiquidSlider.jsx). */
+.liquid-list {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.liquid-item {
+  position: relative;
+  z-index: 1;
+  color: var(--lg-ink);
+}
+/* Where you are, still marked when the drop is away from it. */
+.liquid-item[data-active] {
+  background: var(--lg-hover);
+  box-shadow: inset 0 0 0 1px var(--lg-bd);
+}
+.liquid-item[data-active][data-on] { background: none; box-shadow: none; }
+.liquid-item[data-open] {
+  background: var(--lg-fill);
+}
+.liquid-list[data-dragging],
+.liquid-list[data-dragging] .liquid-item {
+  cursor: grabbing;
+}
+.lg-ui .liquid-list[data-dragging] .liquid-item {
+  outline: none;
+}
+.liquid-list[data-dragging] .liquid-item[data-on] .liquid-tip {
+  display: block;
+}
+.liquid-icon {
+  transition: transform 260ms cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+.liquid-item[data-on] .liquid-icon {
+  transform: scale(1.16);
+}
+.liquid-list[data-dragging] .liquid-item[data-on] .liquid-icon {
+  transform: scale(1.3);
+}
+
+/* The drop lies under the icons, so they stay sharp whatever it does. */
+.liquid-drop {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 6px;
+  right: 6px;
+  border-radius: 20px;
+  pointer-events: none;
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.62));
+  box-shadow:
+    inset 0 1px 0.5px #fff,
+    inset 0 -8px 12px -9px rgba(0, 0, 0, 0.16),
+    0 0 0 0.5px rgba(0, 0, 0, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 8px 18px -8px rgba(0, 0, 0, 0.3);
+  transition: left 200ms, right 200ms, height 200ms;
+}
+.dark .liquid-drop {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.11));
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.14),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 8px 20px -8px rgba(0, 0, 0, 0.65);
+}
+.liquid-list[data-dragging] > .liquid-drop { left: 3px; right: 3px; }
+
+/* The site sidebar has little behind it when folded, so soft light and shade
+   drift through the glass instead. */
+.rail-glass {
+  --lg-tint-deep: rgba(250, 250, 250, 0.5);
+}
+.dark .rail-glass {
+  --lg-tint-deep: rgba(22, 22, 24, 0.58);
+}
+.rail-liquid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.rail-liquid i {
+  position: absolute;
+  left: -30%;
+  width: 160%;
+  height: 34%;
+  border-radius: 44% 56% 60% 40% / 52% 42% 58% 48%;
+  background: rgba(0, 0, 0, 0.06);
+  filter: blur(34px);
+  animation: rail-drift 13s ease-in-out infinite alternate;
+}
+.rail-liquid i:nth-child(1) {
+  top: 2%;
+}
+.rail-liquid i:nth-child(2) {
+  top: 34%;
+  background: rgba(255, 255, 255, 0.95);
+  animation-duration: 17s;
+  animation-delay: -9s;
+}
+.rail-liquid i:nth-child(3) {
+  top: 62%;
+  animation-duration: 15s;
+  animation-delay: -12s;
+}
+.dark .rail-liquid i {
+  background: rgba(255, 255, 255, 0.08);
+}
+.dark .rail-liquid i:nth-child(2) {
+  background: rgba(0, 0, 0, 0.5);
+}
+@keyframes rail-drift {
+  from {
+    transform: translate3d(-22%, -18%, 0) rotate(-14deg);
+  }
+  to {
+    transform: translate3d(22%, 30%, 0) rotate(16deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-liquid i {
+    animation: none;
+  }
+  .liquid-icon,
+  .liquid-drop {
+    transition: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rail-liquid {
+    display: none;
+  }
+  .liquid-drop {
+    z-index: 0;
+  } /* solid here, so it goes under the icons */
+}
+
+/* Glass buttons, used on the whole site; put
+   .lq-on-dark on areas that are dark in both themes. .lq-btn is the main action and
+   .lq-soft the quiet one; .lg-on is the same glass for anything switched on
+   in the boards UI. Tint one by setting --lq-bg. The doubled class outranks
+   Tailwind's button reset. */
+:root {
+  --lq-bg: rgba(24, 24, 27, 0.84);
+  --lq-ink: #fff;
+  --lq-gloss: rgba(255, 255, 255, 0.24);
+  --lq-rim: rgba(255, 255, 255, 0.5);
+  --lq-low: rgba(255, 255, 255, 0.14);
+  --lq-line: rgba(0, 0, 0, 0.5);
+}
+.dark, .lq-on-dark {
+  --lq-bg: rgba(255, 255, 255, 0.18);
+  --lq-gloss: rgba(255, 255, 255, 0.15);
+  --lq-rim: rgba(255, 255, 255, 0.62);
+  --lq-low: rgba(255, 255, 255, 0.2);
+  --lq-line: rgba(0, 0, 0, 0.45);
+}
+.lq-soft {
+  --lq-bg: rgba(255, 255, 255, 0.6);
+  --lq-ink: #18181b;
+  --lq-gloss: rgba(255, 255, 255, 0.7);
+  --lq-rim: #fff;
+  --lq-low: rgba(0, 0, 0, 0.05);
+  --lq-line: rgba(0, 0, 0, 0.24);
+}
+.dark .lq-soft,
+.lq-on-dark .lq-soft {
+  --lq-bg: rgba(255, 255, 255, 0.05);
+  --lq-ink: #fff;
+  --lq-gloss: rgba(255, 255, 255, 0.07);
+  --lq-rim: rgba(255, 255, 255, 0.32);
+  --lq-low: rgba(255, 255, 255, 0.14);
+  --lq-line: rgba(0, 0, 0, 0.4);
+}
+.lq-btn.lq-btn, .lg-on.lg-on {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--lq-gloss), transparent 52%) var(--lq-bg);
+  color: var(--lq-ink);
+  -webkit-backdrop-filter: blur(10px) saturate(170%);
+  backdrop-filter: blur(10px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0.5px var(--lq-rim),
+    inset 0 0 0 0.5px var(--lq-low),
+    inset 0 -7px 10px -8px var(--lq-low),
+    0 0 0 0.5px var(--lq-line),
+    0 6px 16px -7px rgba(0, 0, 0, 0.42);
+  transition: transform 180ms cubic-bezier(0.2, 1.6, 0.4, 1), filter 160ms, box-shadow 160ms;
+}
+.lq-btn:hover:not(:disabled), button.lg-on:hover:not(:disabled), a.lg-on:hover { filter: brightness(1.16); }
+.lq-soft:hover:not(:disabled) { filter: brightness(0.97); }
+.dark .lq-soft:hover:not(:disabled) { filter: brightness(1.3); }
+.lq-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.lq-btn:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.lq-btn:active:not(:disabled) { transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) {
+  .lq-btn.lq-btn, .lg-on.lg-on { transition: none; }
+}
+
+/* Glass inside a tilted or scaled picture (the demo): browsers paint backdrop
+   filters in patches there, so it's drawn as a plain tinted pane. */
+.lg-flat .lg-glass::before {
+  background: linear-gradient(180deg, #fff, rgba(248, 248, 249, 0.94));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dark .lg-flat .lg-glass::before { background: linear-gradient(180deg, rgba(70, 70, 74, 0.97), rgba(44, 44, 47, 0.97)); }
+.lg-flat .lg-on.lg-on {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

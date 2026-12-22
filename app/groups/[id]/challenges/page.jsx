@@ -74,7 +74,7 @@ export default function GroupChallengesPage({ params }) {
           </p>
           <Link 
             href="/groups" 
-            className="inline-block bg-indigo-600 text-white px-5 py-2.5 rounded-md font-medium hover:bg-indigo-700 transition-colors"
+            className="lq-btn rounded-full inline-block px-5 py-2.5 font-medium"
           >
             Browse Groups
           </Link>
@@ -124,7 +124,7 @@ export default function GroupChallengesPage({ params }) {
         {isAdmin && (
           <Link
             href={`/groups/${groupId}/create-challenge`}
-            className="mt-4 md:mt-0 inline-flex items-center bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 transition-colors"
+            className="lq-btn rounded-full mt-4 md:mt-0 inline-flex items-center px-4 py-2"
           >
             <PlusCircle className="h-4 w-4 mr-2" />
             Create Challenge
@@ -189,7 +189,7 @@ export default function GroupChallengesPage({ params }) {
           {isAdmin && (
             <Link
               href={`/groups/${groupId}/create-challenge`}
-              className="inline-flex items-center bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 transition-colors"
+              className="lq-btn rounded-full inline-flex items-center px-4 py-2"
             >
               <PlusCircle className="h-4 w-4 mr-2" />
               Create Challenge
@@ -255,7 +255,7 @@ export default function GroupChallengesPage({ params }) {
                   <div className="mt-4">
                     <Link
                       href={`/groups/${groupId}/challenges/${challenge.id}`}
-                      className="block w-full bg-indigo-600 hover:bg-indigo-700 text-white text-center py-2 rounded-md transition-colors"
+                      className="lq-btn rounded-full block w-full text-center py-2"
                     >
                       {status === 'active' && 'Join Now'}
                       {status === 'upcoming' && 'View Details'}

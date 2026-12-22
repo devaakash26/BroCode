@@ -205,7 +205,7 @@ export default function AcceptInvitationPage() {
             </p>
             <Link
               href="/auth/signin"
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-md font-medium"
+              className="lq-btn rounded-full w-full py-2 px-4 font-medium"
             >
               Log In Now
             </Link>
@@ -369,11 +369,7 @@ export default function AcceptInvitationPage() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className={`w-full py-2 px-4 rounded-md text-white font-medium ${
-                      isSubmitting 
-                        ? 'bg-indigo-400 dark:bg-indigo-500 cursor-not-allowed' 
-                        : 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
-                    }`}
+                    className="lq-btn rounded-full w-full py-2 px-4 font-medium"
                   >
                     {isSubmitting ? (
                       <>

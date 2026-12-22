@@ -112,7 +112,7 @@ export default function ProfileHeader({ user, onUserUpdate }) {
               </div>
               {previewImage && (
                 <div className="absolute bottom-0 right-0 flex space-x-1">
-                  <Button size="icon" className="h-8 w-8 rounded-full bg-green-500 hover:bg-green-600" onClick={handleImageUpload} disabled={isUploading}>
+                  <Button size="icon" className="h-8 w-8 rounded-full [--lq-bg:rgba(22,130,70,0.9)]" onClick={handleImageUpload} disabled={isUploading}>
                     <Check className="h-4 w-4" />
                   </Button>
                   <Button size="icon" variant="destructive" className="h-8 w-8 rounded-full" onClick={() => setPreviewImage(null)}>

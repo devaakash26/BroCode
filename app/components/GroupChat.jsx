@@ -612,7 +612,7 @@ export default function GroupChat({ groupId }) {
         <button
           type="submit"
           disabled={!inputValue.trim()}
-          className="w-9 h-9 flex-shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors shadow-sm"
+          className="lq-btn rounded-full w-9 h-9 flex-shrink-0 flex items-center justify-center"
         >
           <Send className="w-3.5 h-3.5 text-white" />
         </button>

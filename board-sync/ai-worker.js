@@ -3,7 +3,8 @@ const { PLANNERS } = require("./ai");
 const POLL_MS = 1000;
 const CONCURRENCY = 2;
 const STALE_MS = 3 * 60 * 1000;
-const BOT_EMAIL = "mirro-ai@bot.mirro.local";
+const BOT_EMAIL = "mirro-ai@bot.mirro.local"; // identifies the existing bot account, so it stays
+const BOT_NAME = "BroCode AI";
 
 const publicJob = (j) => ({
   id: j.id,
@@ -13,6 +14,7 @@ const publicJob = (j) => ({
   status: j.status,
   progress: j.progress,
   message: j.message,
+  input: j.input || null,
   result: j.result || null,
   error: j.error || null,
   createdAt: j.createdAt,
@@ -36,8 +38,8 @@ function createAiWorker({ prisma, getDoc, helpers, emitToBoard, log = console })
     if (botId) return botId;
     const u = await prisma.user.upsert({
       where: { email: BOT_EMAIL },
-      update: {},
-      create: { email: BOT_EMAIL, name: "Mirro AI", emailVerified: new Date() },
+      update: { name: BOT_NAME },
+      create: { email: BOT_EMAIL, name: BOT_NAME, emailVerified: new Date() },
       select: { id: true },
     });
     botId = u.id;

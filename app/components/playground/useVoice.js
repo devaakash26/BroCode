@@ -37,8 +37,11 @@ async function capVideoBitrate(sender) {
  * Mesh voice + camera over WebRTC. The socket server only relays signalling.
  * Uses the "perfect negotiation" pattern so two peers joining (or toggling a
  * camera) at the same moment can't deadlock on crossing offers.
+ *
+ * `prefix` names the socket events (`pg:` in the playground, `board:` on
+ * boards). With `roomId`, signals from outside that room are ignored.
  */
-export default function useVoice({ socket, peers, myPeerId }) {
+export default function useVoice({ socket, peers, myPeerId, prefix = 'pg', roomId = null }) {
   const [inVoice, setInVoice] = useState(false);
   const [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -54,13 +57,19 @@ export default function useVoice({ socket, peers, myPeerId }) {
   const pcsRef = useRef(new Map()); // peerId → { pc, polite, makingOffer, ignoreOffer, videoSender }
   const audioCtxRef = useRef(null);
   const analysersRef = useRef(new Map()); // peerId → { analyser, source, buf }
+  const leaveRef = useRef(() => {});
   const stateRef = useRef({ muted: false, camera: false });
   stateRef.current = { muted, camera };
 
-  const signal = useCallback((to, data) => socket?.emit('pg:signal', { to, data }), [socket]);
+  const signal = useCallback((to, data) => socket?.emit(`${prefix}:signal`, { to, data }), [socket, prefix]);
   const announce = useCallback(
-    (on, patch = {}) => socket?.emit('pg:voice', { on, ...stateRef.current, ...patch }),
-    [socket],
+    (on, patch = {}) =>
+      socket?.emit(`${prefix}:voice`, { on, ...stateRef.current, ...patch }, (res) => {
+        if (res?.error !== 'call_full') return;
+        toast.error('This call is full');
+        leaveRef.current();
+      }),
+    [socket, prefix],
   );
 
   const watchLevel = useCallback((peerId, stream) => {
@@ -202,16 +211,27 @@ export default function useVoice({ socket, peers, myPeerId }) {
         }
       }
     };
-    const onSignal = ({ from, data }) => {
+    const onSignal = ({ from, data, roomId: sentIn }) => {
       if (!localRef.current) return; // not in the call
+      if (roomId && sentIn !== roomId) return;
       const entry = ensurePeer(from);
       entry.queue = entry.queue
         .then(() => handle(entry, from, data))
         .catch((err) => console.error('[call] signal error:', err));
     };
-    socket.on('pg:signal', onSignal);
-    return () => socket.off('pg:signal', onSignal);
-  }, [socket, ensurePeer, signal]);
+    socket.on(`${prefix}:signal`, onSignal);
+    return () => socket.off(`${prefix}:signal`, onSignal);
+  }, [socket, ensurePeer, signal, prefix, roomId]);
+
+  // After a reconnect we have a new peerId, and the others have dropped the
+  // connections made under the old one: start those over, then re-announce.
+  // Must stay above the next effect, which dials again.
+  useEffect(() => {
+    if (!inVoice || !myPeerId) return;
+    for (const id of [...pcsRef.current.keys()]) closePeer(id);
+    announce(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myPeerId]);
 
   // Keep one connection per peer that is in the call.
   useEffect(() => {
@@ -223,12 +243,6 @@ export default function useVoice({ socket, peers, myPeerId }) {
       if (myPeerId > id) ensurePeer(id);
     });
   }, [peers, inVoice, myPeerId, ensurePeer, closePeer]);
-
-  // After a reconnect we have a new peerId: re-announce call state.
-  useEffect(() => {
-    if (inVoice && myPeerId) announce(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myPeerId]);
 
   // Speaking indicator.
   useEffect(() => {
@@ -283,8 +297,8 @@ export default function useVoice({ socket, peers, myPeerId }) {
     failToastRef.current = false;
     setLocalStream(null);
     setSpeaking(new Set());
-    socket?.emit('pg:voice', { on: false });
-  }, [closePeer, stopCameraTrack, socket]);
+    socket?.emit(`${prefix}:voice`, { on: false });
+  }, [closePeer, stopCameraTrack, socket, prefix]);
 
   const join = useCallback(async () => {
     if (inVoice) return true;
@@ -365,7 +379,6 @@ export default function useVoice({ socket, peers, myPeerId }) {
   }, [camera, join, stopCameraTrack, announce]);
 
   // Hang up when leaving the page.
-  const leaveRef = useRef(leave);
   leaveRef.current = leave;
   useEffect(() => () => leaveRef.current(), []);
 
