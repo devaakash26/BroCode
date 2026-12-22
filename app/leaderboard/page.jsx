@@ -46,7 +46,8 @@ async function getLeaderboard(searchQuery = "", sortBy = "total") {
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-  // Build WHERE clause for the user search
+  // Build WHERE clause for the user search. This page is public, so match on
+  // name only: searching emails would let anyone probe who has an account.
   const userWhere = {
     NOT: [
       { email: "system@neetcode.io" },
@@ -55,12 +56,7 @@ async function getLeaderboard(searchQuery = "", sortBy = "total") {
       { email: { contains: "test", mode: "insensitive" } },
     ],
     ...(searchQuery
-      ? {
-          OR: [
-            { name: { contains: searchQuery, mode: "insensitive" } },
-            { email: { contains: searchQuery, mode: "insensitive" } },
-          ],
-        }
+      ? { name: { contains: searchQuery, mode: "insensitive" } }
       : {}),
   };
 
@@ -72,7 +68,6 @@ async function getLeaderboard(searchQuery = "", sortBy = "total") {
       select: {
         id: true,
         name: true,
-        email: true,
         image: true,
       },
     }),
@@ -109,7 +104,6 @@ async function getLeaderboard(searchQuery = "", sortBy = "total") {
     rank: 0,
     id: user.id,
     name: user.name || "Anonymous User",
-    email: user.email,
     image: user.image,
     solvedCount: solvedMap.get(user.id)?.size || 0,
     recentSolves: recentMap.get(user.id) || 0,
