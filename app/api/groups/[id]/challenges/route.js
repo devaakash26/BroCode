@@ -396,19 +396,6 @@ export async function GET(request, { params }) {
     const skip = (page - 1) * limit;
     const status = searchParams.get("status"); // 'active', 'upcoming', 'past'
 
-    // Check cache first (only for page 1 with no filters)
-    const cacheKey = `challenges-${groupId}-${status || "all"}-${page}-${limit}`;
-    if (page === 1 && limit <= 20 && !status) {
-      try {
-        const cached = await redisHelpers.cache.get(cacheKey);
-        if (cached) {
-          return NextResponse.json(cached);
-        }
-      } catch (e) {
-        console.warn("[Challenges] Cache get error:", e.message);
-      }
-    }
-
     // Parallel authorization checks
     const [group, userGroup] = await Promise.all([
       prisma.group.findUnique({
@@ -438,6 +425,20 @@ export async function GET(request, { params }) {
         { message: "You are not a member of this group" },
         { status: 403 },
       );
+    }
+
+    // Cached list (only for page 1 with no filters). Read it only after the
+    // membership check above: the entry is shared by everyone in the group.
+    const cacheKey = `challenges-${groupId}-${status || "all"}-${page}-${limit}`;
+    if (page === 1 && limit <= 20 && !status) {
+      try {
+        const cached = await redisHelpers.cache.get(cacheKey);
+        if (cached) {
+          return NextResponse.json(cached);
+        }
+      } catch (e) {
+        console.warn("[Challenges] Cache get error:", e.message);
+      }
     }
 
     // Build the where clause
