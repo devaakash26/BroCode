@@ -2,11 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { signIn } from 'next-auth/react';
+import { safeCallback } from '@/lib/safe-callback';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-
-const safeCallback = (u) => (typeof u === 'string' && /^\/(?![\/\\])/.test(u) ? u : '/dashboard');
 
 export default function SignInForm() {
   const [email, setEmail] = useState('');
