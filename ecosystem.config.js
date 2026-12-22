@@ -1,7 +1,7 @@
 // PM2 config for the socket server.
 // Secrets are never written here: they come from the server's environment, or
-// from a .env file next to this one (git-ignored). Variables that are already
-// set in the environment win over .env.
+// from a .env file next to this one (git-ignored; see env.example). Variables
+// that are already set in the environment win over .env.
 const path = require("path");
 
 try {
