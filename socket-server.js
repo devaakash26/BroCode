@@ -12,6 +12,7 @@ const { PrismaClient } = require("@prisma/client");
 const Redis = require("ioredis");
 const { registerPlayground } = require("./socket-playground");
 const { registerBoards } = require("./board-sync");
+const { hasSecret } = require("./lib/boards/token");
 
 const port = parseInt(process.env.PORT || "4000", 10);
 
@@ -838,6 +839,7 @@ expressApp.get("/health", (req, res) => {
     connections: socketConnections.size,
     groups: groupRooms.size,
     uptime: process.uptime(),
+    boards: !boards ? "off" : hasSecret() ? "ok" : "NEXTAUTH_SECRET is missing",
   });
 });
 
@@ -896,7 +898,8 @@ server.listen(port, "0.0.0.0", () => {
 // ── Graceful shutdown ────────────────────────────────────────────────────────────
 process.on("SIGTERM", async () => {
   console.log("[socket-server] SIGTERM received, shutting down...");
+  io.close(); // closes the HTTP server too; browsers reconnect to the new instance
   await boards?.shutdown().catch(() => {});
   await prisma.$disconnect();
-  server.close(() => process.exit(0));
+  process.exit(0);
 });

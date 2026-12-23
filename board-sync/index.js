@@ -155,7 +155,10 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
   evictTimer.unref?.();
 
   async function peersOf(boardId) {
-    const sockets = await nsp.in(room(boardId)).fetchSockets();
+    const sockets = await nsp.in(room(boardId)).fetchSockets().catch((err) => {
+      log.warn("[board-sync] peers from other instances:", err.message);
+      return nsp.in(room(boardId)).local.fetchSockets();
+    });
     return sockets.map((s) => ({
       peerId: s.id,
       userId: s.data.user.id,

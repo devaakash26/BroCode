@@ -43,8 +43,9 @@ async function getSocket(sessionUser) {
   _socket = io(url, {
     path: "/socket.io",
     reconnectionAttempts: Infinity,
-    reconnectionDelay: 1000,
-    reconnectionDelayMax: 10000,
+    // Boards share this connection, so a long wait here also delays them.
+    reconnectionDelay: 500,
+    reconnectionDelayMax: 4000,
     timeout: 20000,
     transports: ["websocket", "polling"],
     autoConnect: true,
