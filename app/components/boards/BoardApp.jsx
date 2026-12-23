@@ -231,6 +231,11 @@ function StatusPill({ status }) {
       "Sync error, retrying",
       "Edits are kept on this device until the live server recovers.",
     ],
+    misconfigured: [
+      "bg-rose-500",
+      "Live sync isn't set up",
+      "The live server needs the same NEXTAUTH_SECRET as the website. Until then, edits stay on this device and others can't see them.",
+    ],
     error: ["bg-rose-500", "Error"],
   };
   const [dot, text, hint] = map[status] || map.loading;

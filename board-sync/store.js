@@ -1,6 +1,8 @@
 const Y = require("yjs");
 
 const FLUSH_MS = 250;
+const RETRY_MS = 2000; // after a failed write
+const BOARD_GONE = ["P2003", "P2025"]; // Prisma: the board row no longer exists
 const COMPACT_AFTER_ROWS = 100;
 const COMPACT_AFTER_MS = 2 * 60 * 1000; // …or this long after the last compaction, if anything changed
 const AUTO_VERSION_MS = 10 * 60 * 1000;
@@ -16,16 +18,18 @@ function createBoardStore(prisma, log = console) {
   let flushing = Promise.resolve();
 
   async function load(boardId) {
-    const board = await prisma.board.findUnique({
-      where: { id: boardId },
-      select: { snapshot: true, deletedAt: true },
-    });
-    if (!board || board.deletedAt) return null;
+    // Updates before snapshot: if a compaction lands in between, its snapshot
+    // already contains them. The other way round they would be missed.
     const rows = await prisma.boardUpdate.findMany({
       where: { boardId },
       orderBy: { id: "asc" },
       select: { data: true },
     });
+    const board = await prisma.board.findUnique({
+      where: { id: boardId },
+      select: { snapshot: true, deletedAt: true },
+    });
+    if (!board || board.deletedAt) return null;
     const doc = new Y.Doc();
     if (board.snapshot) Y.applyUpdate(doc, board.snapshot);
     for (const r of rows) Y.applyUpdate(doc, r.data);
@@ -51,6 +55,11 @@ function createBoardStore(prisma, log = console) {
         await prisma.boardUpdate.create({ data: { boardId, data: Buffer.from(data) } });
       } catch (err) {
         log.error(`[board-sync] persist ${boardId} failed:`, err.message?.split("\n").pop());
+        if (!BOARD_GONE.includes(err.code)) {
+          // Keep the edits, in order, and write them once the database is back.
+          pending.set(boardId, [data, ...(pending.get(boardId) || [])]);
+          if (!timer) timer = setTimeout(() => flush().catch(() => {}), RETRY_MS);
+        }
         continue;
       }
       const n = (rowsSinceCompact.get(boardId) || 0) + 1;

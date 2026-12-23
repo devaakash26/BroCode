@@ -19,6 +19,7 @@ const CACHE_MS = 1500;
 const MAX_CACHE_BYTES = 3_000_000;
 const JOIN_TIMEOUT_MS = 12_000;
 const UNREACHABLE_MS = 45_000; // a sleeping server has normally answered by now
+const REJECTED_RETRY_MAX_MS = 15_000;
 
 const b64 = {
   enc(u8) {
@@ -54,7 +55,7 @@ function socketUrl() {
  */
 export default function useBoardSync({ boardId, token }) {
   const [doc] = useState(() => new Y.Doc());
-  const [status, setStatus] = useState("loading"); // loading | connecting | waking | unreachable | synced | offline | degraded | error
+  const [status, setStatus] = useState("loading"); // loading | connecting | waking | unreachable | synced | offline | degraded | misconfigured | error
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null); // { board, role, me }
   const [peers, setPeers] = useState([]);
@@ -114,6 +115,50 @@ export default function useBoardSync({ boardId, token }) {
     let unreachableTimer = null;
     let unreachable = false;
     let retryTimer = null;
+    let syncToken = null;
+    let tokenRenewed = false; // renewed since the server last accepted us
+    let rejections = 0;
+
+    // The board itself can't be opened: no access, deleted, or signed out.
+    const fail = (err) => {
+      if (cancelled) return;
+      if (err.status === 401 && !token) {
+        window.location.href = `/auth/signin?callbackUrl=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+        return;
+      }
+      setError(
+        err.status === 404
+          ? "not_found"
+          : err.status === 401 || err.status === 403
+            ? "forbidden"
+            : err.message,
+      );
+      setStatus("error");
+    };
+
+    // socket.io doesn't retry after the server itself turned us away, so we do.
+    const retryRejected = (nextStatus) => {
+      setStatus(nextStatus);
+      const delay = Math.min(1000 * 2 ** rejections++, REJECTED_RETRY_MAX_MS);
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => !socket.connected && socket.connect(), delay);
+    };
+
+    // Tokens last 12 hours, so a tab left open needs a new one to reconnect.
+    // If a brand new token is refused too, the servers don't share a secret.
+    const renewToken = async () => {
+      if (tokenRenewed) return retryRejected("misconfigured");
+      tokenRenewed = true;
+      try {
+        syncToken = (await api(`/api/boards/${boardId}`)).syncToken;
+        if (!cancelled) socket.connect();
+      } catch (err) {
+        if (cancelled) return;
+        if ([401, 403, 404].includes(err.status)) return fail(err);
+        tokenRenewed = false; // the request failed, not the token
+        retryRejected("offline");
+      }
+    };
 
     const flush = () => {
       sendTimer = null;
@@ -166,22 +211,10 @@ export default function useBoardSync({ boardId, token }) {
       try {
         meta = await api(`/api/boards/${boardId}?state=1`);
       } catch (err) {
-        if (cancelled) return;
-        if (err.status === 401 && !token) {
-          window.location.href = `/auth/signin?callbackUrl=${encodeURIComponent(window.location.pathname + window.location.search)}`;
-          return;
-        }
-        setError(
-          err.status === 404
-            ? "not_found"
-            : err.status === 401 || err.status === 403
-              ? "forbidden"
-              : err.message,
-        );
-        setStatus("error");
-        return;
+        return fail(err);
       }
       if (cancelled) return;
+      syncToken = meta.syncToken;
       roleRef.current = meta.role;
       setInfo({ board: meta.board, role: meta.role, me: meta.me });
 
@@ -216,7 +249,7 @@ export default function useBoardSync({ boardId, token }) {
       socket = io(`${socketUrl()}/boards`, {
         path: "/socket.io",
         transports: ["websocket", "polling"],
-        auth: { token: meta.syncToken },
+        auth: (send) => send({ token: syncToken }), // read on every connect
         reconnectionDelay: 500,
         reconnectionDelayMax: 4000,
       });
@@ -260,6 +293,8 @@ export default function useBoardSync({ boardId, token }) {
             }));
             joinedRef.current = true;
             everJoined = true;
+            tokenRenewed = false;
+            rejections = 0;
             clearTimeout(slowTimer);
             clearTimeout(unreachableTimer);
             queue = [];
@@ -286,23 +321,11 @@ export default function useBoardSync({ boardId, token }) {
       socket.on("connect_error", (err) => {
         if (cancelled) return;
         failedOnce = true;
-        if (err?.message === "unauthorized") {
-          setError("forbidden");
-          setStatus("error");
-        } else if (
-          err?.message === "sync_misconfigured" ||
-          err?.message === "server_error"
-        ) {
-          // The sync server answered but couldn't accept us: not the user's network.
-          setError(err.message);
-          setStatus("degraded");
-          // socket.io doesn't retry after a server-side rejection, so we do.
-          if (!socket.active)
-            setTimeout(
-              () => !cancelled && !socket.connected && socket.connect(),
-              8000,
-            );
-        } else if (everJoined || navigator.onLine === false)
+        if (err?.message === "unauthorized") renewToken();
+        else if (err?.message === "sync_misconfigured")
+          retryRejected("misconfigured");
+        else if (err?.message === "server_error") retryRejected("degraded");
+        else if (everJoined || navigator.onLine === false)
           setStatus("offline");
         else setStatus(unreachable ? "unreachable" : "waking");
       });
