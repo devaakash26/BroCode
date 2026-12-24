@@ -18,6 +18,8 @@ const SEND_MS = 40;
 const CACHE_MS = 1500;
 const MAX_CACHE_BYTES = 3_000_000;
 const JOIN_TIMEOUT_MS = 12_000;
+// Under the sync server's ROLE_TRUST_MS (2 min), with room for clock skew.
+const TOKEN_FRESH_MS = 90_000;
 const UNREACHABLE_MS = 45_000; // a sleeping server has normally answered by now
 const REJECTED_RETRY_MAX_MS = 15_000;
 
@@ -116,6 +118,7 @@ export default function useBoardSync({ boardId, token }) {
     let unreachable = false;
     let retryTimer = null;
     let syncToken = null;
+    let tokenAt = 0;
     let tokenRenewed = false; // renewed since the server last accepted us
     let rejections = 0;
 
@@ -151,6 +154,7 @@ export default function useBoardSync({ boardId, token }) {
       tokenRenewed = true;
       try {
         syncToken = (await api(`/api/boards/${boardId}`)).syncToken;
+        tokenAt = Date.now();
         if (!cancelled) socket.connect();
       } catch (err) {
         if (cancelled) return;
@@ -215,6 +219,7 @@ export default function useBoardSync({ boardId, token }) {
       }
       if (cancelled) return;
       syncToken = meta.syncToken;
+      tokenAt = Date.now();
       roleRef.current = meta.role;
       setInfo({ board: meta.board, role: meta.role, me: meta.me });
 
@@ -249,7 +254,19 @@ export default function useBoardSync({ boardId, token }) {
       socket = io(`${socketUrl()}/boards`, {
         path: "/socket.io",
         transports: ["websocket", "polling"],
-        auth: (send) => send({ token: syncToken }), // read on every connect
+        // Read on every (re)connect. A fresh token lets the sync server skip its
+        // database (it trusts the signed role for a couple of minutes), so
+        // after a longer break get a new one from the app first.
+        auth: (send) => {
+          if (Date.now() - tokenAt < TOKEN_FRESH_MS) return send({ token: syncToken });
+          api(`/api/boards/${boardId}`)
+            .then((m) => {
+              syncToken = m.syncToken;
+              tokenAt = Date.now();
+            })
+            .catch(() => {})
+            .finally(() => send({ token: syncToken }));
+        },
         reconnectionDelay: 500,
         reconnectionDelayMax: 4000,
       });
@@ -264,7 +281,8 @@ export default function useBoardSync({ boardId, token }) {
       const join = () => {
         socket
           .timeout(JOIN_TIMEOUT_MS)
-          .emit("board:join", { boardId }, (err, res) => {
+          // Our state vector: the server answers with only what we're missing.
+          .emit("board:join", { boardId, sv: Y.encodeStateVector(doc) }, (err, res) => {
             if (cancelled) return;
             if (err || res?.error === "server_error") {
               // No answer, or the server's database hiccuped: the board is still
@@ -287,7 +305,7 @@ export default function useBoardSync({ boardId, token }) {
             roleRef.current = res.role;
             setInfo((cur) => ({
               ...cur,
-              board: res.board,
+              board: res.board || cur?.board,
               role: res.role,
               me: { ...cur?.me, ...res.me },
             }));
@@ -303,7 +321,9 @@ export default function useBoardSync({ boardId, token }) {
             if (["OWNER", "EDITOR"].includes(res.role)) {
               const missing = Y.encodeStateAsUpdate(
                 doc,
-                Y.encodeStateVectorFromUpdate(serverState),
+                res.sv
+                  ? new Uint8Array(res.sv)
+                  : Y.encodeStateVectorFromUpdate(serverState),
               );
               if (missing.byteLength > 2) socket.emit("board:update", missing);
             }
