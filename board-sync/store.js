@@ -1,4 +1,5 @@
 const Y = require("yjs");
+const { loadBoardParts } = require("../lib/boards/access");
 
 const FLUSH_MS = 250;
 const RETRY_MS = 2000; // after a failed write
@@ -16,8 +17,28 @@ function createBoardStore(prisma, log = console) {
   const counts = new Map(); // boardId → latest object count
   let timer = null;
   let flushing = Promise.resolve();
+  const metas = new Map(); // boardId → { id, title, workspaceId, workspaceName, createdById }
 
   async function load(boardId) {
+    const parts = await readBoard(boardId);
+    if (!parts) return null;
+    if (parts.meta) metas.set(boardId, parts.meta);
+    const doc = new Y.Doc();
+    if (parts.snapshot) Y.applyUpdate(doc, parts.snapshot);
+    for (const u of parts.updates) Y.applyUpdate(doc, u);
+    rowsSinceCompact.set(boardId, parts.updates.length);
+    lastCompact.set(boardId, Date.now());
+    return doc;
+  }
+
+  async function readBoard(boardId) {
+    if (typeof prisma.$queryRaw === "function") {
+      try {
+        return await loadBoardParts(prisma, boardId);
+      } catch (err) {
+        log.warn?.(`[board-sync] single-query load failed, using fallback: ${err.message?.split("\n").pop()}`);
+      }
+    }
     // Updates before snapshot: if a compaction lands in between, its snapshot
     // already contains them. The other way round they would be missed.
     const rows = await prisma.boardUpdate.findMany({
@@ -30,12 +51,7 @@ function createBoardStore(prisma, log = console) {
       select: { snapshot: true, deletedAt: true },
     });
     if (!board || board.deletedAt) return null;
-    const doc = new Y.Doc();
-    if (board.snapshot) Y.applyUpdate(doc, board.snapshot);
-    for (const r of rows) Y.applyUpdate(doc, r.data);
-    rowsSinceCompact.set(boardId, rows.length);
-    lastCompact.set(boardId, Date.now());
-    return doc;
+    return { snapshot: board.snapshot, updates: rows.map((r) => r.data) };
   }
 
   function append(boardId, update, objectCount) {
@@ -148,9 +164,17 @@ function createBoardStore(prisma, log = console) {
     lastTouch.delete(boardId);
     lastCompact.delete(boardId);
     counts.delete(boardId);
+    metas.delete(boardId);
   };
 
-  return { load, append, flush, compact, createVersion, needsCompaction, forget };
+  /** Board info read with the last load (null when loaded via the fallback path). */
+  const metaOf = (boardId) => metas.get(boardId) || null;
+  const setTitle = (boardId, title) => {
+    const m = metas.get(boardId);
+    if (m && typeof title === "string") m.title = title;
+  };
+
+  return { load, append, flush, compact, createVersion, needsCompaction, forget, metaOf, setTitle };
 }
 
 module.exports = { createBoardStore };

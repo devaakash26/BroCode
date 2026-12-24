@@ -116,11 +116,37 @@ test("critique comments only reference existing objects", async () => {
 
 test("board tokens: valid, tampered, wrong board, expired", () => {
   const t = signBoardToken({ userId: "u1", boardId: "b1" });
-  assert.deepEqual(verifyBoardToken(t), { userId: "u1", boardId: "b1" });
+  const v = verifyBoardToken(t);
+  assert.equal(v.userId, "u1");
+  assert.equal(v.boardId, "b1");
+  assert.equal(v.role, null);
+  assert.ok(Math.abs(v.issuedAt - Date.now()) < 2000);
   assert.equal(verifyBoardToken(t, { boardId: "b2" }), null);
   assert.equal(verifyBoardToken(t.slice(0, -2) + "xx"), null);
   assert.equal(verifyBoardToken(signBoardToken({ userId: "u1", ttlSeconds: -10 })), null);
   assert.equal(verifyBoardToken("garbage"), null);
+});
+
+test("board tokens carry the signed profile and role hints", () => {
+  const t = signBoardToken({
+    userId: "u1",
+    boardId: "b1",
+    user: { name: "Asha", email: "asha@x.io", image: "https://img.example/a.png" },
+    role: "EDITOR",
+  });
+  const v = verifyBoardToken(t);
+  assert.equal(v.name, "Asha");
+  assert.equal(v.image, "https://img.example/a.png");
+  assert.equal(v.role, "EDITOR");
+  // data: URIs are dropped, and a missing name falls back to the email's local part
+  const t2 = verifyBoardToken(signBoardToken({ userId: "u2", user: { email: "bo@x.io", image: "data:image/png;base64,AAAA" } }));
+  assert.equal(t2.name, "bo");
+  assert.equal(t2.image, null);
+  // the role can't be edited without breaking the signature
+  const [body, sig] = t.slice(4).split(".");
+  const forged = JSON.parse(Buffer.from(body, "base64url").toString());
+  forged.r = "OWNER";
+  assert.equal(verifyBoardToken(`mrt_${Buffer.from(JSON.stringify(forged)).toString("base64url")}.${sig}`), null);
 });
 
 test("AI results are placed clear of existing content", async () => {

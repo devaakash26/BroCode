@@ -19,7 +19,13 @@ export async function GET(request, { params }) {
     board: access.board,
     role: access.role,
     me: actor.user,
-    syncToken: signBoardToken({ userId: actor.user.id, boardId: params.boardId, ttlSeconds: 12 * 3600 }),
+    syncToken: signBoardToken({
+      userId: actor.user.id,
+      boardId: params.boardId,
+      ttlSeconds: 12 * 3600,
+      user: actor.user,
+      role: access.role,
+    }),
   });
 }
 

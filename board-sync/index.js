@@ -11,7 +11,15 @@ const { createLive } = require("./live");
 
 const helpers = createDocHelpers(Y);
 const MAX_UPDATE_BYTES = 2 * 1024 * 1024;
-const IDLE_EVICT_MS = 5 * 60 * 1000;
+// Boards stay in memory this long after the last person leaves, so coming back
+// doesn't pay a database load (they are flushed and compacted on eviction).
+const IDLE_EVICT_MS = 30 * 60 * 1000;
+const MAX_IDLE_DOCS = 200; // beyond this, idle boards are evicted early, oldest first
+// How long the role signed into a board token (by the Next.js app, next to the
+// database) is trusted. Older tokens, or any role change on the board since the
+// token was issued, mean the role is read from the database instead.
+const ROLE_TRUST_MS = 2 * 60 * 1000;
+const KEEPALIVE_MS = 60 * 1000;
 const PEER = Symbol("peer-instance");
 const CURSOR_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"];
 
@@ -141,9 +149,15 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
 
   async function evictIdle() {
     const now = Date.now();
-    for (const [boardId, entry] of docs) {
-      if (!entry.doc || now - entry.lastUsed < IDLE_EVICT_MS) continue;
-      if (nsp.adapter.rooms.get(room(boardId))?.size) continue;
+    const idle = [...docs].filter(([boardId, e]) => e.doc && !nsp.adapter.rooms.get(room(boardId))?.size);
+    idle.sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    // Oldest first: evict everything idle for too long, and, if there are still
+    // more than MAX_IDLE_DOCS idle boards, the oldest of the rest too.
+    let keep = idle.length;
+    for (const [boardId, entry] of idle) {
+      const expired = now - entry.lastUsed >= IDLE_EVICT_MS;
+      if (!expired && keep <= MAX_IDLE_DOCS) continue;
+      keep--;
       docs.delete(boardId);
       await store.flush();
       if (store.needsCompaction(boardId)) await store.compact(boardId);
@@ -174,7 +188,9 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
   const broadcastPeers = async (boardId) => emitToBoard(boardId, "board:peers", await peersOf(boardId));
   const live = createLive({ io, nsp, prisma, getOnlineUsers, peersOf, broadcastPeers, room, log });
 
+  const rolesChangedAt = new Map(); // boardId → ms; tokens issued before this re-check the database
   async function refreshRoles(boardId) {
+    rolesChangedAt.set(boardId, Date.now());
     const sockets = await nsp.in(room(boardId)).local.fetchSockets();
     for (const s of sockets) {
       const access = await resolveBoardAccess(prisma, boardId, s.data.user.id);
@@ -216,27 +232,50 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
     );
   }
 
+  // Keep a database connection open: opening one costs several round trips,
+  // which is most of a second when the database is in another region.
+  if (typeof prisma.$queryRaw === "function") {
+    const ping = () => prisma.$queryRaw`SELECT 1`.catch(() => {});
+    ping();
+    const keepalive = setInterval(ping, KEEPALIVE_MS);
+    keepalive.unref?.();
+  }
+
+  const roleTrusted = (tok, boardId) =>
+    !!tok?.role &&
+    tok.boardId === boardId &&
+    Date.now() - tok.issuedAt < ROLE_TRUST_MS &&
+    tok.issuedAt > (rolesChangedAt.get(boardId) || 0);
+
   nsp.use(async (socket, next) => {
     if (!hasSecret()) return next(new Error("sync_misconfigured"));
     try {
       const tok = verifyBoardToken(socket.handshake.auth?.token);
       if (!tok) return next(new Error("unauthorized"));
-      // The browser joins right after this, so look up its access and load the
-      // board in parallel with the user instead of one after the other.
+      socket.data.token = tok;
+      socket.data.tokenBoard = tok.boardId;
+      socket.data.color = colorFor(tok.userId);
+      // Start loading the board now: the browser joins right after this.
       if (isBoardId(tok.boardId)) {
-        const access = resolveBoardAccess(prisma, tok.boardId, tok.userId);
-        access.catch(() => {});
-        socket.prewarm = { boardId: tok.boardId, access, at: Date.now() };
         getDoc(tok.boardId).catch(() => {});
+        if (!roleTrusted(tok, tok.boardId)) {
+          const access = resolveBoardAccess(prisma, tok.boardId, tok.userId);
+          access.catch(() => {});
+          socket.prewarm = { boardId: tok.boardId, access, at: Date.now() };
+        }
       }
+      if (tok.name) {
+        // Signed by the Next.js app, which read the user from the database.
+        socket.data.user = { id: tok.userId, name: tok.name, image: tok.image };
+        return next();
+      }
+      // Older tokens carry no profile.
       const user = await prisma.user.findUnique({
         where: { id: tok.userId },
         select: { id: true, name: true, email: true, image: true },
       });
       if (!user) return next(new Error("unauthorized"));
       socket.data.user = { id: user.id, name: user.name || user.email.split("@")[0], image: user.image };
-      socket.data.tokenBoard = tok.boardId;
-      socket.data.color = colorFor(user.id);
       next();
     } catch (err) {
       log.error("[board-sync] auth error:", err.message);
@@ -256,21 +295,40 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
       try {
         const warm = socket.prewarm;
         socket.prewarm = null; // use once: later joins must see role changes
-        const fresh = warm && warm.boardId === boardId && Date.now() - warm.at < 10_000;
-        const access = await (fresh ? warm.access : resolveBoardAccess(prisma, boardId, user.id));
+        const tok = socket.data.token;
+        let access;
+        if (roleTrusted(tok, boardId)) {
+          access = { role: tok.role, board: null };
+        } else {
+          const fresh = warm && warm.boardId === boardId && Date.now() - warm.at < 10_000;
+          access = await (fresh ? warm.access : resolveBoardAccess(prisma, boardId, user.id));
+        }
         if (!access) return ack({ error: "forbidden" });
         const doc = await getDoc(boardId);
         if (!doc) return ack({ error: "not_found" });
+        // The token's role is only good for the first join of this connection.
+        if (tok) socket.data.token = { ...tok, role: null };
         if (socket.data.boardId && socket.data.boardId !== boardId) socket.leave(room(socket.data.boardId));
         socket.join(room(boardId));
         socket.data.boardId = boardId;
         socket.data.role = access.role;
+        // The browser usually has the saved state already (from the page load or
+        // its offline copy): send only what it's missing, plus our state vector
+        // so it can send back what we're missing.
+        let state;
+        const sv = toUint8(payload?.sv);
+        try {
+          state = sv && sv.byteLength ? Y.encodeStateAsUpdate(doc, sv) : Y.encodeStateAsUpdate(doc);
+        } catch {
+          state = Y.encodeStateAsUpdate(doc);
+        }
         ack({
           ok: true,
           role: access.role,
-          board: access.board,
+          board: access.board || store.metaOf(boardId),
           me: { ...user, color: socket.data.color, peerId: socket.id },
-          state: Y.encodeStateAsUpdate(doc),
+          state,
+          sv: Y.encodeStateVector(doc),
         });
         broadcastPeers(boardId).catch(() => {});
       } catch (err) {
@@ -392,6 +450,7 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
 
     r.post("/boards/:id/event", (req, res) => {
       if (!isBoardId(req.params.id)) return res.status(404).end();
+      if (req.body?.type === "meta") store.setTitle(req.params.id, req.body.title);
       emitToBoard(req.params.id, "board:event", { ...(req.body || {}), type: String(req.body?.type || "refresh") });
       res.json({ ok: true });
     });

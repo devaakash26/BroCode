@@ -75,3 +75,21 @@ test("loading while the log is being compacted loses nothing", async () => {
   const doc = await createBoardStore(db.prisma, quiet).load("board1");
   assert.equal(doc.getMap("objects").get("a"), 1);
 });
+
+test("single-query load: snapshot then updates, and deleted boards are null", async () => {
+  const snap = edit(new Y.Doc(), "a");
+  const upd = edit(new Y.Doc(), "b");
+  const rows = [
+    { k: 0, id: null, data: Buffer.from(snap), deleted: false, title: "T", workspaceId: "w", createdById: "u", workspaceName: "W" },
+    { k: 1, id: 1n, data: Buffer.from(upd), deleted: false },
+  ];
+  const prisma = { $queryRaw: async () => rows };
+  const store = createBoardStore(prisma, quiet);
+  const doc = await store.load("board1");
+  assert.deepEqual([...doc.getMap("objects").keys()].sort(), ["a", "b"]);
+  assert.equal(store.metaOf("board1").title, "T");
+
+  rows[0].deleted = true;
+  assert.equal(await createBoardStore(prisma, quiet).load("board1"), null);
+  assert.equal(await createBoardStore({ $queryRaw: async () => [] }, quiet).load("nope"), null);
+});
