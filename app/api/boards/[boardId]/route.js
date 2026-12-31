@@ -13,9 +13,10 @@ export async function GET(request, { params }) {
   const { error, actor, access } = await requireBoard(request, params.boardId, "VIEWER");
   if (error) return error;
   const withState = new URL(request.url).searchParams.get("state") === "1";
-  const state = withState ? await loadBoardState(params.boardId) : undefined;
+  const saved = withState ? await loadBoardState(params.boardId) : null;
   return json({
-    state,
+    state: saved?.state,
+    stateComplete: saved?.complete,
     board: access.board,
     role: access.role,
     me: actor.user,

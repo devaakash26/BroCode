@@ -8,6 +8,7 @@ const { canEdit, MAX_OBJECTS } = require("../lib/boards/model");
 const { createBoardStore } = require("./store");
 const { createAiWorker } = require("./ai-worker");
 const { createLive } = require("./live");
+const { dbErrorReason } = require("./db");
 
 const helpers = createDocHelpers(Y);
 const MAX_UPDATE_BYTES = 2 * 1024 * 1024;
@@ -20,7 +21,12 @@ const MAX_IDLE_DOCS = 200; // beyond this, idle boards are evicted early, oldest
 // token was issued, mean the role is read from the database instead.
 const ROLE_TRUST_MS = 2 * 60 * 1000;
 const KEEPALIVE_MS = 60 * 1000;
+const LOAD_RETRY_MS = 1000;
+const LOAD_RETRY_MAX_MS = 15_000;
+// A browser that doesn't have the saved board yet waits this long for it.
+const LOAD_WAIT_MS = 3000;
 const PEER = Symbol("peer-instance");
+const LOADED = Symbol("loaded"); // saved state merged into a doc people may already be using
 const CURSOR_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"];
 
 const room = (boardId) => `board:${boardId}`;
@@ -57,8 +63,8 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
     return null;
   }
   const nsp = io.of("/boards");
-  const store = createBoardStore(prisma, log);
-  const docs = new Map(); // boardId → { doc, loading, lastUsed }
+  const store = createBoardStore(prisma, log, { onWrite: (boardId, ok) => setFailing(boardId, docs.get(boardId), !ok) });
+  const docs = new Map(); // boardId → { doc, ready, failing, loading, retry, attempts, lastUsed }
   // Forward updates to other sync instances only when the adapter can (e.g.
   // the Redis adapter). The default in-memory adapter can't: it would log an
   // error per call and never answer peer-state requests.
@@ -82,12 +88,17 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
     }
   }
 
-  function attach(boardId, doc) {
+  function attach(boardId, entry) {
+    const { doc } = entry;
     doc.on("update", (update, origin) => {
-      const entry = docs.get(boardId);
-      if (entry) entry.lastUsed = Date.now();
+      entry.lastUsed = Date.now();
       if (origin === PEER) return; // the instance that made it already persisted + broadcast
-      store.append(boardId, update, doc.getMap("objects").size);
+      if (origin === LOADED) {
+        nsp.local.to(room(boardId)).emit("board:update", update, null);
+        return;
+      }
+      // Until the saved board is loaded, hydrate() saves the difference instead.
+      if (entry.ready) store.append(boardId, update, doc.getMap("objects").size);
       const meta = origin && origin.ai ? { ai: origin.ai, by: origin.by } : null;
       const target = origin && origin.socketId ? nsp.to(room(boardId)).except(origin.socketId) : nsp.to(room(boardId));
       target.emit("board:update", update, meta);
@@ -105,7 +116,7 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
           for (const r of responses || []) {
             if (typeof r !== "string") continue;
             try {
-              Y.applyUpdate(doc, new Uint8Array(Buffer.from(r, "base64")), PEER);
+              Y.applyUpdate(doc, new Uint8Array(Buffer.from(r, "base64")), LOADED);
             } catch {}
           }
           clearTimeout(timer);
@@ -120,36 +131,85 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
     });
   }
 
-  async function getDoc(boardId) {
+  /**
+   * The live doc, usable at once. The saved board is merged in behind it (Yjs
+   * merges in any order), so neither joining nor editing waits for the database.
+   */
+  function openDoc(boardId) {
     let entry = docs.get(boardId);
     if (!entry) {
-      entry = { doc: null, lastUsed: Date.now(), loading: null };
-      entry.loading = store.load(boardId).then(
-        async (doc) => {
-          if (!doc) {
-            docs.delete(boardId);
-            return null;
-          }
-          // Another instance may hold updates it hasn't flushed to the database yet.
-          await mergePeerState(boardId, doc);
-          entry.doc = doc;
-          attach(boardId, doc);
-          return doc;
-        },
-        (err) => {
-          docs.delete(boardId);
-          throw err;
-        },
-      );
+      entry = { doc: new Y.Doc(), ready: false, failing: false, attempts: 0, loading: null, retry: null, lastUsed: Date.now() };
       docs.set(boardId, entry);
+      attach(boardId, entry);
+      load(boardId, entry);
     }
     entry.lastUsed = Date.now();
-    return entry.doc || entry.loading;
+    return entry;
+  }
+
+  function load(boardId, entry) {
+    clearTimeout(entry.retry);
+    entry.retry = null;
+    entry.loading = hydrate(boardId, entry);
+    entry.loading.catch((err) => {
+      if (docs.get(boardId) !== entry) return;
+      setFailing(boardId, entry, true);
+      const delay = Math.min(LOAD_RETRY_MS * 2 ** entry.attempts++, LOAD_RETRY_MAX_MS);
+      log.error(`[board-sync] loading ${boardId} failed, retrying in ${delay}ms: ${dbErrorReason(err)}`);
+      entry.retry = setTimeout(() => load(boardId, entry), delay);
+      entry.retry.unref?.();
+    });
+    return entry.loading;
+  }
+
+  async function hydrate(boardId, entry) {
+    const saved = await store.load(boardId);
+    if (docs.get(boardId) !== entry) return null; // closed meanwhile
+    if (!saved) {
+      closeDoc(boardId);
+      emitToBoard(boardId, "board:kicked", { reason: "This board was deleted." });
+      nsp.in(room(boardId)).disconnectSockets(true);
+      return null;
+    }
+    const { doc } = entry;
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(saved), LOADED);
+    // Whatever people did (or brought along) before the load finished.
+    if (!Y.equalSnapshots(Y.snapshot(doc), Y.snapshot(saved)))
+      store.append(boardId, Y.encodeStateAsUpdate(doc, Y.encodeStateVector(saved)), doc.getMap("objects").size);
+    saved.destroy();
+    entry.ready = true; // from here on every update is saved as it happens
+    entry.attempts = 0;
+    setFailing(boardId, entry, false);
+    // Another instance may hold updates it hasn't flushed to the database yet.
+    await mergePeerState(boardId, doc);
+    return doc;
+  }
+
+  function setFailing(boardId, entry, failing) {
+    if (!entry || entry.failing === failing) return;
+    entry.failing = failing;
+    nsp.local.to(room(boardId)).emit("board:storage", { ok: !failing });
+  }
+
+  function closeDoc(boardId) {
+    const entry = docs.get(boardId);
+    if (!entry) return;
+    docs.delete(boardId);
+    clearTimeout(entry.retry);
+    entry.doc.destroy();
+  }
+
+  /** The doc with everything saved in it, for REST and AI. Throws if the database is down. */
+  async function getDoc(boardId) {
+    const entry = openDoc(boardId);
+    if (!entry.ready && entry.retry) return load(boardId, entry); // between retries: try now
+    await entry.loading;
+    return docs.get(boardId) === entry ? entry.doc : null;
   }
 
   async function evictIdle() {
     const now = Date.now();
-    const idle = [...docs].filter(([boardId, e]) => e.doc && !nsp.adapter.rooms.get(room(boardId))?.size);
+    const idle = [...docs].filter(([boardId, e]) => (e.ready || !e.doc.store.clients.size) && !nsp.adapter.rooms.get(room(boardId))?.size);
     idle.sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     // Oldest first: evict everything idle for too long, and, if there are still
     // more than MAX_IDLE_DOCS idle boards, the oldest of the rest too.
@@ -162,6 +222,7 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
       await store.flush();
       if (store.needsCompaction(boardId)) await store.compact(boardId);
       store.forget(boardId);
+      clearTimeout(entry.retry);
       entry.doc.destroy();
     }
   }
@@ -219,11 +280,7 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
     if (typeof reply === "function") reply(entry?.doc ? Buffer.from(Y.encodeStateAsUpdate(entry.doc)).toString("base64") : null);
   });
   nsp.on("board:peer-refresh-roles", (boardId) => refreshRoles(boardId).catch(() => {}));
-  nsp.on("board:peer-closed", (boardId) => {
-    const entry = docs.get(boardId);
-    docs.delete(boardId);
-    entry?.doc?.destroy();
-  });
+  nsp.on("board:peer-closed", (boardId) => closeDoc(boardId));
 
   // ── Sockets ──────────────────────────────────────────────────────────────────
   if (!hasSecret()) {
@@ -234,10 +291,22 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
 
   // Keep a database connection open: opening one costs several round trips,
   // which is most of a second when the database is in another region.
+  // The result is shown on /health, so a wrong DATABASE_URL is easy to spot.
+  let dbStatus = "checking";
+  let keepalive = null;
   if (typeof prisma.$queryRaw === "function") {
-    const ping = () => prisma.$queryRaw`SELECT 1`.catch(() => {});
+    const ping = async () => {
+      let next = "ok";
+      try {
+        await prisma.$queryRaw`SELECT 1`;
+      } catch (err) {
+        next = dbErrorReason(err);
+      }
+      if (next !== dbStatus && next !== "ok") log.error(`[board-sync] database check failed: ${next}. Boards stay live but can't be saved; check DATABASE_URL on this server.`);
+      dbStatus = next;
+    };
     ping();
-    const keepalive = setInterval(ping, KEEPALIVE_MS);
+    keepalive = setInterval(ping, KEEPALIVE_MS);
     keepalive.unref?.();
   }
 
@@ -257,7 +326,7 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
       socket.data.color = colorFor(tok.userId);
       // Start loading the board now: the browser joins right after this.
       if (isBoardId(tok.boardId)) {
-        getDoc(tok.boardId).catch(() => {});
+        openDoc(tok.boardId);
         if (!roleTrusted(tok, tok.boardId)) {
           const access = resolveBoardAccess(prisma, tok.boardId, tok.userId);
           access.catch(() => {});
@@ -304,8 +373,15 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
           access = await (fresh ? warm.access : resolveBoardAccess(prisma, boardId, user.id));
         }
         if (!access) return ack({ error: "forbidden" });
-        const doc = await getDoc(boardId);
-        if (!doc) return ack({ error: "not_found" });
+        const entry = openDoc(boardId);
+        // `seeded`: the browser already got the saved board from the app.
+        if (!entry.ready && !payload.seeded) {
+          let timer;
+          await Promise.race([entry.loading.catch(() => {}), new Promise((r) => (timer = setTimeout(r, LOAD_WAIT_MS)))]);
+          clearTimeout(timer);
+        }
+        if (docs.get(boardId) !== entry) return ack({ error: "not_found" }); // deleted
+        const { doc } = entry;
         // The token's role is only good for the first join of this connection.
         if (tok) socket.data.token = { ...tok, role: null };
         if (socket.data.boardId && socket.data.boardId !== boardId) socket.leave(room(socket.data.boardId));
@@ -329,6 +405,7 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
           me: { ...user, color: socket.data.color, peerId: socket.id },
           state,
           sv: Y.encodeStateVector(doc),
+          stored: !entry.failing,
         });
         broadcastPeers(boardId).catch(() => {});
       } catch (err) {
@@ -467,9 +544,7 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
       emitToBoard(boardId, "board:kicked", { reason: "This board was deleted." });
       nsp.in(room(boardId)).disconnectSockets(true);
       toPeers("board:peer-closed", boardId);
-      const entry = docs.get(boardId);
-      docs.delete(boardId);
-      entry?.doc?.destroy();
+      closeDoc(boardId);
       res.json({ ok: true });
     });
 
@@ -485,9 +560,12 @@ function registerBoards(io, { prisma, app, getOnlineUsers = async () => [], log 
   return {
     flush: () => store.flush(),
     getDoc,
+    dbStatus: () => dbStatus,
     shutdown: async () => {
       worker?.stop();
       clearInterval(evictTimer);
+      clearInterval(keepalive);
+      for (const entry of docs.values()) clearTimeout(entry.retry);
       await store.flush();
     },
   };

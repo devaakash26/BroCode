@@ -7,7 +7,7 @@
     "NEXT_PUBLIC_URL": "https://brocode-ai.vercel.app",
     "NEXT_PUBLIC_APP_URL": "https://brocode-ai.vercel.app",
     "NEXT_PUBLIC_PROTOCOL": "https",
-    "NEXT_PUBLIC_SOCKET_URL": "https://brocode-yz66.onrender.com"
+    "NEXT_PUBLIC_SOCKET_URL": "https://brocode-production-8bab.up.railway.app"
   },
   "regions": ["sin1"],
   "functions": {

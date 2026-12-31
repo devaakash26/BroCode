@@ -62,6 +62,7 @@ export default function useBoardSync({ boardId, token }) {
   const [info, setInfo] = useState(null); // { board, role, me }
   const [peers, setPeers] = useState([]);
   const [socket, setSocket] = useState(null);
+  const [stored, setStored] = useState(true); // false while the server can't save to its database
   const socketRef = useRef(null);
   const joinedRef = useRef(false);
   const roleRef = useRef(null);
@@ -121,6 +122,7 @@ export default function useBoardSync({ boardId, token }) {
     let tokenAt = 0;
     let tokenRenewed = false; // renewed since the server last accepted us
     let rejections = 0;
+    let seeded = false; // we have the saved board, so joining needn't wait for the server to load it
 
     // The board itself can't be opened: no access, deleted, or signed out.
     const fail = (err) => {
@@ -230,6 +232,7 @@ export default function useBoardSync({ boardId, token }) {
       } catch {}
       try {
         if (meta.state) Y.applyUpdate(doc, b64.dec(meta.state), CACHE);
+        seeded = meta.stateComplete === true;
       } catch {}
 
       setStatus("connecting");
@@ -282,13 +285,17 @@ export default function useBoardSync({ boardId, token }) {
         socket
           .timeout(JOIN_TIMEOUT_MS)
           // Our state vector: the server answers with only what we're missing.
-          .emit("board:join", { boardId, sv: Y.encodeStateVector(doc) }, (err, res) => {
+          .emit("board:join", { boardId, sv: Y.encodeStateVector(doc), seeded }, (err, res) => {
             if (cancelled) return;
-            if (err || res?.error === "server_error") {
-              // No answer, or the server's database hiccuped: the board is still
-              // usable locally, so keep trying instead of giving up.
+            if (res?.error === "server_error") {
+              // The server had to ask its database for our role and couldn't. It
+              // trusts a newly signed role without asking, so get a new token.
+              tokenAt = 0;
+              socket.disconnect();
+              return retryRejected("degraded");
+            }
+            if (err) {
               if (!socket.connected) return;
-              if (!err) setStatus("degraded");
               retryTimer = setTimeout(
                 () => !cancelled && socket.connected && join(),
                 2000,
@@ -309,6 +316,7 @@ export default function useBoardSync({ boardId, token }) {
               role: res.role,
               me: { ...cur?.me, ...res.me },
             }));
+            setStored(res.stored !== false);
             joinedRef.current = true;
             everJoined = true;
             tokenRenewed = false;
@@ -382,6 +390,7 @@ export default function useBoardSync({ boardId, token }) {
         setError(reason || "kicked");
         setStatus("error");
       });
+      socket.on("board:storage", ({ ok }) => setStored(ok));
       socket.on("board:event", (e) => emit("event", e));
       socket.on("board:ai", (job) => emit("ai", job));
     })();
@@ -417,6 +426,7 @@ export default function useBoardSync({ boardId, token }) {
     () => ({
       doc,
       status,
+      stored,
       error,
       info,
       role: info?.role,
@@ -429,6 +439,6 @@ export default function useBoardSync({ boardId, token }) {
       sendCursor,
       socket,
     }),
-    [doc, status, error, info, peers, api, on, sendCursor, socket],
+    [doc, status, stored, error, info, peers, api, on, sendCursor, socket],
   );
 }

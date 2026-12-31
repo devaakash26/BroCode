@@ -12,12 +12,17 @@ const { PrismaClient } = require("@prisma/client");
 const Redis = require("ioredis");
 const { registerPlayground } = require("./socket-playground");
 const { registerBoards } = require("./board-sync");
+const { socketDatabaseUrl } = require("./board-sync/db");
 const { hasSecret } = require("./lib/boards/token");
 
 const port = parseInt(process.env.PORT || "4000", 10);
 
 // ── Prisma client for persisting messages ───────────────────────────────────────
-const prisma = new PrismaClient({ log: ["error"] });
+const databaseUrl = socketDatabaseUrl();
+const prisma = new PrismaClient({
+  log: ["error"],
+  ...(databaseUrl ? { datasources: { db: { url: databaseUrl } } } : {}),
+});
 
 // ── Redis client for online user tracking ───────────────────────────────────────
 const REDIS_PROVIDER = process.env.REDIS_PROVIDER || "railway";
@@ -840,6 +845,7 @@ expressApp.get("/health", (req, res) => {
     groups: groupRooms.size,
     uptime: process.uptime(),
     boards: !boards ? "off" : hasSecret() ? "ok" : "NEXTAUTH_SECRET is missing",
+    database: boards?.dbStatus() ?? "unknown",
   });
 });
 

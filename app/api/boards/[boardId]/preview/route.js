@@ -15,7 +15,7 @@ const { listObjects } = createDocHelpers(Y);
 export async function GET(request, { params }) {
   const { error } = await requireBoard(request, params.boardId, "VIEWER");
   if (error) return error;
-  const state = await loadBoardState(params.boardId);
+  const { state } = await loadBoardState(params.boardId);
   if (!state) return json({ objects: [] });
   const doc = new Y.Doc();
   try {
