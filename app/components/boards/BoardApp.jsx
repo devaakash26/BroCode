@@ -221,6 +221,11 @@ function StatusPill({ status }) {
       "The live server isn't answering. Edits are kept on this device and sync when it's back.",
     ],
     synced: ["bg-emerald-500", "Live"],
+    unsaved: [
+      "bg-amber-500",
+      "Live, saving delayed",
+      "Everyone here sees your edits. They are also kept on this device until the server can save them.",
+    ],
     offline: [
       "bg-neutral-400",
       "Offline",
@@ -723,7 +728,9 @@ export default function BoardApp({ boardId }) {
               {title || "Untitled board"}
             </button>
           )}
-          <StatusPill status={status} />
+          <StatusPill
+            status={status === "synced" && !sync.stored ? "unsaved" : status}
+          />
           {role && !editable && (
             <span className="inline-flex items-center gap-1 rounded-full whitespace-nowrap lg-fill lg-soft px-3 py-1.5 text-xs font-medium">
               <Eye className="w-3 h-3" />{" "}

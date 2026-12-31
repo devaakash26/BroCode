@@ -9,7 +9,7 @@ const COMPACT_AFTER_MS = 2 * 60 * 1000; // …or this long after the last compac
 const AUTO_VERSION_MS = 10 * 60 * 1000;
 const TOUCH_MS = 30_000;
 
-function createBoardStore(prisma, log = console) {
+function createBoardStore(prisma, log = console, { onWrite = () => {} } = {}) {
   const pending = new Map(); // boardId → Uint8Array[]
   const rowsSinceCompact = new Map();
   const lastTouch = new Map();
@@ -72,12 +72,14 @@ function createBoardStore(prisma, log = console) {
       } catch (err) {
         log.error(`[board-sync] persist ${boardId} failed:`, err.message?.split("\n").pop());
         if (!BOARD_GONE.includes(err.code)) {
+          onWrite(boardId, false);
           // Keep the edits, in order, and write them once the database is back.
           pending.set(boardId, [data, ...(pending.get(boardId) || [])]);
           if (!timer) timer = setTimeout(() => flush().catch(() => {}), RETRY_MS);
         }
         continue;
       }
+      onWrite(boardId, true);
       const n = (rowsSinceCompact.get(boardId) || 0) + 1;
       rowsSinceCompact.set(boardId, n);
       if (n >= COMPACT_AFTER_ROWS || Date.now() - (lastCompact.get(boardId) || 0) > COMPACT_AFTER_MS) await compact(boardId);
